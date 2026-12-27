@@ -1,0 +1,96 @@
+{
+  "name": "beam-typescript",
+  "version": "0.1.0",
+  "description": "Build typed batch and event-time pipelines with a local runner, Beam windows, triggers, keyed state and timers.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "keywords": [
+    "beam",
+    "apache-beam",
+    "typescript",
+    "stream-processing",
+    "event-time",
+    "data-pipelines"
+  ],
+  "engines": {
+    "node": ">=22.15"
+  },
+  "sideEffects": false,
+  "files": [
+    "dist",
+    "docs",
+    "examples",
+    "README.md",
+    "FEATURES.md",
+    "LICENSE",
+    "NOTICE"
+  ],
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./io": {
+      "types": "./dist/io.d.ts",
+      "default": "./dist/io.js"
+    },
+    "./coders": {
+      "types": "./dist/coders.d.ts",
+      "default": "./dist/coders.js"
+    },
+    "./errors": {
+      "types": "./dist/error-catalog.d.ts",
+      "default": "./dist/error-catalog.js"
+    },
+    "./package.json": "./package.json",
+    "./parquet": {
+      "types": "./dist/parquet.d.ts",
+      "default": "./dist/parquet.js"
+    },
+    "./iceberg": {
+      "types": "./dist/iceberg.d.ts",
+      "default": "./dist/iceberg.js"
+    }
+  },
+  "scripts": {
+    "clean": "node -e \"require('node:fs').rmSync('dist', {recursive: true, force: true})\"",
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.test.json",
+    "test": "npm run build && node --test test/*.test.mjs",
+    "test:coverage": "npm run build && node --experimental-test-coverage --test --test-coverage-include='dist/**/*.js' test/*.test.mjs",
+    "test:reference": "npm run build && node reference/compare.mjs",
+    "test:package": "node scripts/package.mjs",
+    "demo": "npm run build && node examples/word-count.mjs && node examples/revenue.mjs",
+    "format": "prettier --write src test scripts examples reference/*.mjs package.json tsconfig*.json README.md FEATURES.md docs",
+    "format:check": "prettier --check src test scripts examples reference/*.mjs package.json tsconfig*.json README.md FEATURES.md docs",
+    "check": "npm run format:check && npm run typecheck && npm test && npm run test:package",
+    "prepack": "npm run clean && npm run build",
+    "test:stress": "npm run build && node --max-old-space-size=64 scripts/stress.mjs"
+  },
+  "devDependencies": {
+    "@types/node": ">=22",
+    "prettier": ">=3",
+    "typescript": ">=5.9",
+    "iceberg-typescript": ">=0.1.2",
+    "parquet-typescript": ">=0.3"
+  },
+  "prettier": {
+    "singleQuote": true,
+    "printWidth": 105,
+    "proseWrap": "always"
+  },
+  "peerDependencies": {
+    "iceberg-typescript": ">=0.1.2",
+    "parquet-typescript": ">=0.3"
+  },
+  "peerDependenciesMeta": {
+    "iceberg-typescript": {
+      "optional": true
+    },
+    "parquet-typescript": {
+      "optional": true
+    }
+  }
+}

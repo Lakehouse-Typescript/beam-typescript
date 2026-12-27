@@ -1,0 +1,12 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "rootDir": ".",
+    "noEmit": true,
+    "paths": {
+      "beam-typescript": ["./src/index.ts"],
+      "beam-typescript/*": ["./src/*.ts"]
+    }
+  },
+  "include": ["src", "test/*.ts"]
+}

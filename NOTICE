@@ -1,0 +1,5 @@
+beam-typescript
+
+An independent TypeScript implementation of the Apache Beam programming model.
+Apache Beam is a project of the Apache Software Foundation.
+See https://beam.apache.org/ for the programming guide and official SDKs.
