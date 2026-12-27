@@ -2,6 +2,14 @@
   "name": "beam-typescript",
   "version": "0.1.0",
   "description": "Build typed batch and event-time pipelines with a local runner, Beam windows, triggers, keyed state and timers.",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Lakehouse-Typescript/beam-typescript.git"
+  },
+  "homepage": "https://github.com/Lakehouse-Typescript/beam-typescript",
+  "bugs": {
+    "url": "https://github.com/Lakehouse-Typescript/beam-typescript/issues"
+  },
   "license": "Apache-2.0",
   "type": "module",
   "keywords": [
