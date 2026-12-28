@@ -5,9 +5,11 @@ Build TypeScript pipelines with an independent implementation of the
 locally over arrays, files or live events. Group records by key, aggregate them by event time and update
 results as each window fills.
 
+Node.js 22.15+ · [Quick start](#quick-start) · [Features](https://github.com/Lakehouse-Typescript/beam-typescript/blob/main/FEATURES.md) · [Guide](https://github.com/Lakehouse-Typescript/beam-typescript/blob/main/GUIDE.md) · [Ecosystem](https://github.com/Lakehouse-Typescript/lakehouse-ecosystem-docs) · [Apache 2.0](LICENSE) · [Notice](NOTICE)
+
 ## Quick start
 
-Use Node.js 22.15+ in this checkout. Run the [word count](examples/word-count.mjs) and
+From the checkout, run the [word count](examples/word-count.mjs) and
 [revenue](examples/revenue.mjs) demos.
 
 ```sh
@@ -65,5 +67,3 @@ purchases. Import `top` from `beam-typescript`.
 
 [Pipeline guide](GUIDE.md) · [Execution and time](docs/semantics.md) ·
 [Parquet and Iceberg](GUIDE.md#data-sources-and-sinks) · [Examples](examples)
-
-[Features](FEATURES.md) · [Apache 2.0](LICENSE) · [NOTICE](NOTICE)
