@@ -1,7 +1,9 @@
+import { addAbortListener } from 'node:events';
 import { setImmediate as yieldTurn } from 'node:timers/promises';
 import {
   element,
   processingTime,
+  timestamped,
   watermark,
   type Message,
   type StreamEvent,
@@ -83,7 +85,7 @@ export interface Step {
   readonly inputs: readonly Step[];
   readonly bounded: boolean;
   readonly windowing: Windowing;
-  readonly source?: Source<unknown>;
+  readonly source?: Source<unknown> | readonly unknown[];
   readonly tickInterval?: number;
   readonly open?: Operator<unknown, unknown>;
 }
@@ -155,6 +157,23 @@ async function pump(
   controller: AbortController,
 ): Promise<void> {
   signal.throwIfAborted();
+  // A single Create snapshot has neither competing readers nor a clock to multiplex.
+  if (sources.size === 1) {
+    const [step, live] = sources.entries().next().value!;
+    const source = step.source!;
+    if (typeof source !== 'function') {
+      try {
+        for (let i = 0; i <= source.length; ++i) {
+          if ((i + 1) % 1024 === 0) await yieldTurn();
+          signal.throwIfAborted();
+          await live.emit(i === source.length ? watermark(Infinity) : element(source[i], 0));
+        }
+      } catch (error) {
+        throw wrap(step, error, signal);
+      }
+      return;
+    }
+  }
   type Reader = {
     step: Step;
     emit: Emit<unknown>;
@@ -185,8 +204,12 @@ async function pump(
       (error) => enqueue({ reader, error }),
     );
   }
+  function* snapshot(items: readonly unknown[]) {
+    for (const value of items) yield timestamped(value, 0);
+  }
   async function* iterate(step: Step) {
-    yield* step.source!(signal);
+    const source = step.source!;
+    yield* typeof source === 'function' ? source(signal) : snapshot(source);
   }
   signal.addEventListener('abort', notify, { once: true });
   try {
@@ -293,11 +316,12 @@ export async function execute(
   targets: readonly (readonly [Step, Receiver<unknown>])[],
   options: RunOptions,
 ): Promise<RunMetrics> {
+  const parent = options.signal;
+  parent?.throwIfAborted();
   const controller = new AbortController();
-  const signal = options.signal
-    ? AbortSignal.any([options.signal, controller.signal])
-    : controller.signal;
-  signal.throwIfAborted();
+  // Forward cancellation once. Every input, operator and receiver checks this local signal.
+  const signal = controller.signal;
+  const subscription = parent && addAbortListener(parent, () => controller.abort(parent.reason));
   const graph = new Map<Step, RunningStep>();
   const sources = new Map<Step, RunningStep>();
   const opened: Array<[Step, Processor<unknown>]> = [];
@@ -377,6 +401,7 @@ export async function execute(
         failure ??= { error: wrap(step, error, signal) };
       }
     }
+    subscription?.[Symbol.dispose]();
   }
   if (failure) throw failure.error;
   return { steps };

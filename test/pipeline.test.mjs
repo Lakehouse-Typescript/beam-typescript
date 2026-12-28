@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { getEventListeners } from 'node:events';
 import { setTimeout as delay } from 'node:timers/promises';
 import {
   Pipeline,
@@ -343,6 +344,37 @@ test('invalid cross-pipeline, unbounded and window combinations fail at construc
   assert.throws(() => stream.asList(), /bounded/);
   assert.throws(() => stream.windowInto(globalWindows()).count(), /Unbounded/);
   assert.throws(() => stream.groupByKey(), /Unbounded/);
+});
+
+test('Create snapshots honor asynchronous receivers, external cancellation and cleanup', async () => {
+  const input = Array.from({ length: 4096 }, (_, i) => i);
+  const rows = new Pipeline().create(input).map((i) => i + 1);
+  input.length = 0;
+  const stop = new AbortController();
+  const reason = Error('end batch');
+  const { signal } = stop;
+  signal.addEventListener('abort', (event) => event.stopImmediatePropagation());
+  let seen = 0;
+  await assert.rejects(
+    rows.forEach(
+      async (value) => {
+        assert.equal(value, ++seen);
+        await Promise.resolve();
+        if (seen === 1025) stop.abort(reason);
+      },
+      { signal },
+    ),
+    (error) => error === reason,
+  );
+  assert.equal(seen, 1025);
+  const next = new AbortController();
+  const metrics = await rows.forEach(() => {}, { signal: next.signal });
+  assert.deepEqual(
+    metrics.steps.map((s) => s.elementsOut),
+    [4096, 4096],
+  );
+  assert.equal(getEventListeners(next.signal, 'abort').length, 0);
+  assert.deepEqual(await new Pipeline().create([]).count().collect(), [0]);
 });
 
 test('consumers apply backpressure and cancellation closes a generator', async () => {

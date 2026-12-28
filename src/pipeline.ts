@@ -83,7 +83,12 @@ function compatible(left: Step, right: Step) {
 
 export class Pipeline {
   #next = 0;
-  #source<T>(name: string, source: Source<T>, bounded: boolean, tickInterval?: number): PCollection<T> {
+  #source<T>(
+    name: string,
+    source: Source<T> | readonly T[],
+    bounded: boolean,
+    tickInterval?: number,
+  ): PCollection<T> {
     return PCollection.build<T>(this, {
       id: this.#next++,
       name,
@@ -97,14 +102,7 @@ export class Pipeline {
 
   /** Snapshot the input sequence now. User values are treated as immutable. */
   create<T>(values: Iterable<T>): PCollection<T> {
-    const items = Array.from(values);
-    return this.#source(
-      'Create',
-      function* () {
-        for (const value of items) yield timestamped(value, 0);
-      },
-      true,
-    );
+    return this.#source('Create', Array.from(values), true);
   }
 
   /** Open a fresh finite iterable on each execution. */
