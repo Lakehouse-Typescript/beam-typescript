@@ -114,6 +114,19 @@ file, then publish it. The default creates a new destination atomically via a ha
 `overwrite: true` the writer renames the completed file into place. Supply an existing parent directory.
 JSON Lines uses one JSON value per line and skips blank input lines by default.
 
+Text and JSON Lines readers validate UTF-8 and include the path and physical line in decoding errors.
+Each file can start with a UTF-8 byte order mark. LF, CRLF and CR all count as one line ending.
+
+`readJsonLines` preserves plain integer tokens outside the safe JavaScript range as `bigint`, including
+in nested objects and arrays. This keeps IDs such as `9007199254740992` and `9007199254740993` distinct
+when grouping by key. Set `largeIntegers: 'string'` for decimal strings or `largeIntegers: 'number'` to
+use JavaScript number rounding. The `parse` callback receives the selected representation. Safe integers,
+decimals and exponent notation use `number`, and quoted values stay strings.
+
+`writeJsonLines` writes each `bigint` as an exact, unquoted integer. A small `bigint` such as `42n`
+therefore reads back as `42`. To keep one key type across the safe-integer boundary, convert both sizes
+to `bigint` or string in your `parse` callback. Both adapters require finite JavaScript numbers.
+
 An Iceberg append streams one bounded execution into a single `table.append` call. Read from the returned
 table to use its new snapshot. The table implementation owns snapshot publication and conflict handling.
 The [lakehouse example](../examples/lakehouse.mjs) covers the complete path.

@@ -1,16 +1,20 @@
-# Beam TypeScript — Batch and streaming data pipelines
+# Beam TypeScript for batch and streaming data pipelines
 
 Build TypeScript pipelines with an independent implementation of the
 [Apache Beam programming model](https://beam.apache.org/documentation/programming-guide/). Run transforms
 locally over arrays, files or live events. Group records by key, aggregate them by event time and update
 results as each window fills.
 
-Node.js 22.15+ · [Quick start](#quick-start) · [Features](https://github.com/Lakehouse-Typescript/beam-typescript/blob/main/FEATURES.md) · [Guide](https://github.com/Lakehouse-Typescript/beam-typescript/blob/main/GUIDE.md) · [Ecosystem](https://github.com/Lakehouse-Typescript/lakehouse-ecosystem-docs) · [Apache 2.0](LICENSE) · [Notice](NOTICE)
+Node.js 22.15+ · [Quick start](#quick-start) ·
+[Features](https://github.com/Lakehouse-Typescript/beam-typescript/blob/main/FEATURES.md) ·
+[Guide](https://github.com/Lakehouse-Typescript/beam-typescript/blob/main/GUIDE.md) ·
+[Ecosystem](https://github.com/Lakehouse-Typescript/lakehouse-ecosystem-docs) · [Apache 2.0](LICENSE) ·
+[Notice](NOTICE)
 
 ## Quick start
 
-From the checkout, run the [word count](examples/word-count.mjs) and
-[revenue](examples/revenue.mjs) demos.
+From the checkout, run the [word count](examples/word-count.mjs) and [revenue](examples/revenue.mjs)
+demos.
 
 ```sh
 npm ci
@@ -35,6 +39,9 @@ await totals.forEach(([store, total]) => console.log(store, total));
 
 The two west sales add up to 17. The east total is 8. To run the same code in a separate project, install
 the archive produced by `npm pack`.
+
+For sales stored in JSON Lines files, use `readJsonLines` from `beam-typescript/io`. It keeps
+[large integer IDs](docs/semantics.md#publishing-data) exact when grouping orders by account.
 
 <details>
 <summary>Group out-of-order purchases into a session</summary>

@@ -90,8 +90,12 @@ rows.groupBy('missing');
 
 import { readJsonLines, readText, writeText, writeJsonLines } from 'beam-typescript/io';
 import { kvCoder, stringUtf8Coder, varIntCoder } from 'beam-typescript/coders';
-const input = p.apply(readJsonLines('rows.jsonl', { parse: (item) => String(item) }));
+const input = p.apply(
+  readJsonLines('rows.jsonl', { largeIntegers: 'string', parse: (item) => String(item) }),
+);
 expectType<PCollection<string>>(input);
+// @ts-expect-error JSON readers accept bigint, string or number for large integers.
+readJsonLines('rows.jsonl', { largeIntegers: 'auto' });
 expectType<PCollection<string>>(p.apply(readText('lines.txt')));
 void input.apply(writeText('out.txt'));
 void rows.apply(writeJsonLines('out.jsonl'));
