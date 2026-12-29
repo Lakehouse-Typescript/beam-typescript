@@ -17,6 +17,8 @@ try {
   for (const name of [
     'dist/index.js',
     'dist/index.d.ts',
+    'dist/arrow.js',
+    'dist/arrow.d.ts',
     'README.md',
     'FEATURES.md',
     'NOTICE',
@@ -41,7 +43,7 @@ try {
   const root = join(dir, 'node_modules', 'beam-typescript');
   const manifest = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'));
   const installed = await readdir(join(dir, 'node_modules'));
-  assert.ok(!installed.includes('parquet-typescript') && !installed.includes('iceberg-typescript'));
+  for (const peer of Object.keys(manifest.peerDependencies)) assert.ok(!installed.includes(peer), peer);
   await copyFile('test/consumer.ts', join(dir, 'index.ts'));
   await writeFile(
     join(dir, 'tsconfig.json'),
@@ -88,6 +90,7 @@ try {
       );
   }
   assert.equal(example('lakehouse'), 'west 17\neast 8');
+  assert.equal(example('arrow'), '9007199254740993 -1');
   console.log(
     'Verified ' +
       packed.filename +

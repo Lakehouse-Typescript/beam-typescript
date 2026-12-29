@@ -1,4 +1,4 @@
-import { open } from 'node:fs/promises';
+import { localRanges, type RangeSource } from './range.js';
 import {
   streamParquet,
   writeParquetStream,
@@ -14,10 +14,7 @@ import type { RunMetrics } from './runtime.js';
 
 export type ParquetRow = Record<string, unknown>;
 
-export interface RangeSource {
-  readonly size: number;
-  readRange(offset: number, length: number, signal?: AbortSignal): Uint8Array | Promise<Uint8Array>;
-}
+export type { RangeSource } from './range.js';
 
 type ParquetInput = RangeFile | RangeSource | Uint8Array | ArrayBuffer;
 
@@ -60,38 +57,9 @@ export function readParquet(
 ): (p: Pipeline) => PCollection<ParquetRow> {
   return (p) =>
     p.from(async function* (signal) {
-      if (typeof input !== 'string') {
-        yield* streamParquet(asRangeFile(input, signal), { ...options, signal });
-        return;
-      }
-      const file = await open(input, 'r');
-      try {
-        const { size } = await file.stat();
-        yield* streamParquet(
-          {
-            size,
-            async read(offset, length) {
-              const result = Buffer.alloc(length);
-              let position = 0;
-              while (position < length) {
-                signal.throwIfAborted();
-                const { bytesRead } = await file.read(
-                  result,
-                  position,
-                  length - position,
-                  offset + position,
-                );
-                if (!bytesRead) throw new Error('Unexpected end of Parquet file');
-                position += bytesRead;
-              }
-              return result;
-            },
-          },
-          { ...options, signal },
-        );
-      } finally {
-        await file.close();
-      }
+      const scan = (file: ParquetInput) =>
+        streamParquet(asRangeFile(file, signal), { ...options, signal });
+      yield* typeof input === 'string' ? localRanges(input, 'Parquet', signal, scan) : scan(input);
     }, 'ReadParquet');
 }
 

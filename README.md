@@ -1,9 +1,9 @@
-# Beam TypeScript for batch and streaming data pipelines
+# Beam TypeScript
 
-Build TypeScript pipelines with an independent implementation of the
-[Apache Beam programming model](https://beam.apache.org/documentation/programming-guide/). Run transforms
-locally over arrays, files or live events. Group records by key, aggregate them by event time and update
-results as each window fills.
+Count words in a file or update a store’s sales total as purchases arrive. This independent TypeScript
+implementation of the
+[Apache Beam programming model](https://beam.apache.org/documentation/programming-guide/) runs batch and
+streaming pipelines locally on arrays, files and live events.
 
 Node.js 22.15+ · [Quick start](#quick-start) ·
 [Features](https://github.com/Lakehouse-Typescript/beam-typescript/blob/main/FEATURES.md) ·
@@ -13,16 +13,18 @@ Node.js 22.15+ · [Quick start](#quick-start) ·
 
 ## Quick start
 
-From the checkout, run the [word count](examples/word-count.mjs) and [revenue](examples/revenue.mjs)
-demos.
+Run both examples from the repository root.
 
 ```sh
 npm ci
 npm run demo
 ```
 
-To group your own sales by store, save this as `sales.mjs` in the built checkout and run
-`node sales.mjs`.
+- [Word count](examples/word-count.mjs) finds seven words. `blue` appears three times.
+- [Revenue](examples/revenue.mjs) updates the west store’s total from `20` to `25`, then to `29` when a
+  late sale arrives.
+
+To group sales by store, save this as `sales.mjs` in the repository root and run `node sales.mjs`.
 
 ```js
 import { Pipeline, kv, sum } from 'beam-typescript';
@@ -37,8 +39,8 @@ const totals = sales.map((row) => kv(row.store, row.amount)).combinePerKey(sum()
 await totals.forEach(([store, total]) => console.log(store, total));
 ```
 
-The two west sales add up to 17. The east total is 8. To run the same code in a separate project, install
-the archive produced by `npm pack`.
+You’ll see `west 17` and `east 8`. To use the same code in another project, install the archive that
+`npm pack` creates.
 
 For sales stored in JSON Lines files, use `readJsonLines` from `beam-typescript/io`. It keeps
 [large integer IDs](docs/semantics.md#publishing-data) exact when grouping orders by account.
@@ -73,4 +75,4 @@ purchases. Import `top` from `beam-typescript`.
 </details>
 
 [Pipeline guide](GUIDE.md) · [Execution and time](docs/semantics.md) ·
-[Parquet and Iceberg](GUIDE.md#data-sources-and-sinks) · [Examples](examples)
+[Arrow, Parquet and Iceberg](GUIDE.md#data-sources-and-sinks) · [Examples](examples)

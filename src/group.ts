@@ -23,8 +23,7 @@ interface Group<K, A> {
   onTime: boolean;
   pending: number;
   first: number;
-  earliest: number;
-  latest: number;
+  hold: number | undefined;
 }
 
 function lowerBound<T extends { window: Window }>(items: T[], start: number): number {
@@ -66,8 +65,7 @@ export function aggregate<K, V, A, O>(
         onTime: window.end <= inputWatermark,
         pending: 0,
         first: Infinity,
-        earliest: Infinity,
-        latest: -Infinity,
+        hold: undefined,
       };
     }
 
@@ -132,8 +130,7 @@ export function aggregate<K, V, A, O>(
         first.index = Math.max(first.index, other.index);
         first.pending += other.pending;
         first.first = Math.min(first.first, other.first);
-        first.earliest = Math.min(first.earliest, other.earliest);
-        first.latest = Math.max(first.latest, other.latest);
+        updateHold(first, other.hold);
       }
       items.splice(index + 1, stop - index - 1);
       first.window = interval(start, end);
@@ -141,10 +138,12 @@ export function aggregate<K, V, A, O>(
       return first;
     }
 
-    function outputTimestamp(g: Bucket) {
-      if (timestampCombiner === 'earliest' && g.earliest !== Infinity) return g.earliest;
-      if (timestampCombiner === 'latest' && g.latest !== -Infinity) return g.latest;
-      return maxTimestamp(g.window);
+    function updateHold(g: Bucket, timestamp: number | undefined) {
+      // An accepted value may predate the watermark already sent downstream.
+      if (timestamp === undefined || timestampCombiner === 'end' || timestamp < outputWatermark) return;
+      if (g.hold === undefined) g.hold = timestamp;
+      else if (timestampCombiner === 'earliest') g.hold = Math.min(g.hold, timestamp);
+      else g.hold = Math.max(g.hold, timestamp);
     }
 
     async function fire(g: Bucket, timing: PaneInfo['timing'], isLast = false) {
@@ -152,7 +151,7 @@ export function aggregate<K, V, A, O>(
       await emit({
         kind: 'element',
         value: [g.key, fn.extract(g.acc)],
-        timestamp: outputTimestamp(g),
+        timestamp: g.hold ?? maxTimestamp(g.window),
         windows: [g.window],
         pane,
       });
@@ -161,14 +160,12 @@ export function aggregate<K, V, A, O>(
       g.pending = 0;
       g.first = Infinity;
       processing.delete(g);
-      if (timing === 'early' && accumulation === 'accumulating' && timestampCombiner !== 'end')
-        holds.set(g, outputTimestamp(g));
-      else holds.delete(g);
-      if (accumulation === 'discarding') {
-        g.acc = fn.create();
-        g.earliest = Infinity;
-        g.latest = -Infinity;
+      // Late panes can accumulate values after the on-time timestamp has been released.
+      if (timing !== 'early' || accumulation === 'discarding') {
+        holds.delete(g);
+        g.hold = undefined;
       }
+      if (accumulation === 'discarding') g.acc = fn.create();
     }
 
     async function advance(until: number) {
@@ -188,7 +185,11 @@ export function aggregate<K, V, A, O>(
       if (until === Infinity && !received && empty) {
         await fire(create(structuralKey(empty.key), empty.key, GLOBAL_WINDOW), 'onTime', true);
       }
-      const next = Math.min(until, holds.next);
+      await forward();
+    }
+
+    async function forward() {
+      const next = Math.min(inputWatermark, holds.next);
       if (next > outputWatermark) {
         outputWatermark = next;
         await emit(watermark(next));
@@ -203,11 +204,13 @@ export function aggregate<K, V, A, O>(
         }
         if (msg.kind === 'processingTime') {
           clock = msg.timestamp;
+          // Downstream delays start at this tick when a pane becomes available.
+          await emit(msg);
           while (processing.size && processing.next <= clock) {
             const g = processing.pop();
             await fire(g, g.onTime ? 'late' : 'early');
           }
-          await emit(msg);
+          if (inputWatermark > outputWatermark) await forward();
           return;
         }
         checkPair(msg.value);
@@ -221,8 +224,7 @@ export function aggregate<K, V, A, O>(
           }
           const g = locate(code, key, window);
           g.acc = fn.add(g.acc, value, msg.timestamp);
-          g.earliest = Math.min(g.earliest, msg.timestamp);
-          g.latest = Math.max(g.latest, msg.timestamp);
+          updateHold(g, msg.timestamp);
           if (g.pending++ === 0) g.first = clock;
           event.set(g, g.window.end + (g.onTime ? allowedLateness : 0));
           const deadline = firingTime(g.onTime ? late : early, g.pending, g.first);
@@ -230,9 +232,10 @@ export function aggregate<K, V, A, O>(
           else if (deadline !== Infinity) processing.set(g, deadline);
           // Extending a session can replace a late timer with an untimed early trigger.
           else processing.delete(g);
-          if (!g.onTime && timestampCombiner !== 'end' && (g.pending || accumulation === 'accumulating'))
-            holds.set(g, outputTimestamp(g));
+          if (g.hold !== undefined) holds.set(g, g.hold);
         }
+        // All memberships must update their holds before the watermark can move.
+        if (inputWatermark > outputWatermark) await forward();
       },
     };
   };

@@ -166,8 +166,9 @@ export function stateful<K, V, S, O>(
         }
         if (msg.kind === 'processingTime') {
           clock = msg.timestamp;
-          await fire('processingTime', clock);
+          // Let downstream timers due now fire before this tick can replace them.
           await emit(msg);
+          await fire('processingTime', clock);
           await forward();
           return;
         }

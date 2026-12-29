@@ -51,8 +51,10 @@ separate record first.
 The event watermark estimates the lower bound of future event times. `stream` accepts
 `timestamped(value, time)`, `watermark(time)` and `processingTime(time)` events. Watermarks advance
 strictly. Processing time is a separate nondecreasing clock starting at zero. `TestStream` advances it by
-a duration. Finishing a source advances its watermark to infinity. `flatten` uses the minimum input
-watermark and maximum processing clock. Inputs share a single windowing strategy.
+a duration. A processing tick reaches downstream steps before the results it triggers. For example, a
+pane emitted at 100 ms starts a downstream 5 ms delay with a deadline of 105 ms. Timers already due at
+100 ms fire before that pane arrives. Finishing a source advances its watermark to infinity. `flatten`
+uses the minimum input watermark and maximum processing clock. Inputs share a single windowing strategy.
 
 `live` derives watermarks from the highest event timestamp seen minus `watermarkLag`. The default lag is
 zero. It uses a monotonic processing clock with a default tick interval of 100 ms. Idle periods advance
@@ -77,9 +79,15 @@ inputs. Earlier session panes remain in the output when a later event bridges se
 session result per key, use the on-time trigger on bounded input.
 
 Output timestamps default to the last millisecond of the window, capped at `MAX_TIMESTAMP`.
-`timestampCombiner` also accepts `'earliest'` and `'latest'`. The runner holds back output watermarks
-while a pending earlier timestamp is needed. For an unbounded global grouping, choose an early condition
-to obtain results during the run.
+`timestampCombiner` also accepts `'earliest'` and `'latest'`. These modes select among timestamps at or
+ahead of the output watermark. Every accepted value contributes to the accumulator. A pane with only
+older timestamps uses the last millisecond of its window, so a late correction can still reach shorter
+downstream windows within the same lateness allowance.
+
+The runner holds back output watermarks while a pending timestamp is needed. After each element or
+processing tick, the watermark advances as soon as all remaining holds allow it. An accumulating early
+pane keeps the timestamp needed for its on-time result. Each late pane starts a fresh timestamp
+selection. For an unbounded global grouping, choose an early condition to obtain results during the run.
 
 ## Keys, lookups and state
 
@@ -109,8 +117,8 @@ timer is gone. See [the idle timer example](../examples/timers.mjs).
 
 ## Publishing data
 
-Text, JSON Lines and Parquet writers write to a temporary file on the destination filesystem, sync the
-file, then publish it. The default creates a new destination atomically via a hard link. With
+Text, JSON Lines, Arrow and Parquet writers write to a temporary file on the destination filesystem, sync
+the file, then publish it. The default creates a new destination atomically via a hard link. With
 `overwrite: true` the writer renames the completed file into place. Supply an existing parent directory.
 JSON Lines uses one JSON value per line and skips blank input lines by default.
 
@@ -126,6 +134,17 @@ decimals and exponent notation use `number`, and quoted values stay strings.
 `writeJsonLines` writes each `bigint` as an exact, unquoted integer. A small `bigint` such as `42n`
 therefore reads back as `42`. To keep one key type across the safe-integer boundary, convert both sizes
 to `bigint` or string in your `parse` callback. Both adapters require finite JavaScript numbers.
+
+`writeArrow` accepts a bounded collection and an explicit Arrow schema. Each run writes a single IPC
+stream with a schema, up to `batchSize` rows per record batch and an end marker. The default is 1024
+rows. An empty result still carries its schema. The runner waits for each batch to reach the writer
+before filling the next one. Memory follows the rows in the current batch and any dictionaries selected
+by the caller.
+
+`readArrow` opens a path or calls a source factory on each execution. A Web response body or a generator
+instance supplies one execution. For replay, provide a factory that opens a fresh response body or
+generator. Beam forwards the execution signal to factories and range reads and closes the current
+iterator when a consumer finishes early.
 
 An Iceberg append streams one bounded execution into a single `table.append` call. Read from the returned
 table to use its new snapshot. The table implementation owns snapshot publication and conflict handling.

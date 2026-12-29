@@ -1,7 +1,7 @@
 import type { PCollection } from './pipeline.js';
 import type { RunMetrics, RunOptions } from './runtime.js';
 
-type Run<T> = (receive: (value: T) => Promise<void>, options: RunOptions) => Promise<RunMetrics>;
+export type Run<T> = (receive: (value: T) => Promise<void>, options: RunOptions) => Promise<RunMetrics>;
 
 export function iterate<T>(run: Run<T>, options: RunOptions): AsyncGenerator<T, RunMetrics, void> {
   const controller = new AbortController();
@@ -68,13 +68,13 @@ async function* handoffs<T>(
 
 /** Bridge a pull-based writer to the runner, including cancellation when the writer exits early. */
 export async function consume<T, R>(
-  input: PCollection<T>,
+  input: PCollection<T> | Run<T>,
   options: RunOptions,
   write: (rows: AsyncIterable<T>) => Promise<R>,
 ): Promise<{ result: R; metrics: RunMetrics }> {
   let metrics: RunMetrics | undefined;
   async function* rows() {
-    metrics = yield* input.iterate(options);
+    metrics = yield* typeof input === 'function' ? iterate(input, options) : input.iterate(options);
   }
   const stream = rows();
   try {

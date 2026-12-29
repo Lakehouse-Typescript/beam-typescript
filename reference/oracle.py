@@ -28,6 +28,19 @@ def runner(streaming):
                          options=PipelineOptions([], streaming=streaming))
 
 
+def replay(sequence):
+    events = TestStream().advance_watermark_to(0)
+    for kind, *args in sequence:
+        if kind == 'watermark':
+            events = events.advance_watermark_to(args[0])
+        elif kind == 'clock':
+            events = events.advance_processing_time(args[0])
+        else:
+            key, value, timestamp = args
+            events = events.add_elements([window.TimestampedValue((key, value), timestamp)])
+    return events.advance_watermark_to_infinity()
+
+
 def pipelines(case, filename):
     specs = {
         'fixed': window.FixedWindows(17, -3),
@@ -42,22 +55,24 @@ def pipelines(case, filename):
                  | name + ' totals' >> beam.CombinePerKey(sum)
                  | name + ' output' >> beam.Map(record, filename, name, False))
 
-    events = TestStream().advance_watermark_to(0)
-    for kind, *args in case['stream']:
-        if kind == 'watermark':
-            events = events.advance_watermark_to(args[0])
-        elif kind == 'clock':
-            events = events.advance_processing_time(args[0])
-        else:
-            key, value, timestamp = args
-            events = events.add_elements([window.TimestampedValue((key, value), timestamp)])
     with runner(True) as p:
-        rows = p | events.advance_watermark_to_infinity()
+        rows = p | replay(case['stream'])
         for label, mode in [('accumulating', trigger.AccumulationMode.ACCUMULATING),
                             ('discarding', trigger.AccumulationMode.DISCARDING)]:
             _ = (rows | label + ' windows' >> beam.WindowInto(
                 window.FixedWindows(10), allowed_lateness=5, accumulation_mode=mode,
                 trigger=trigger.AfterWatermark(early=trigger.AfterCount(2), late=trigger.AfterCount(1)))
+                 | label + ' sum' >> beam.CombinePerKey(sum)
+                 | label + ' record' >> beam.Map(record, filename, label, True))
+
+    with runner(True) as p:
+        rows = p | replay(case['corrections'])
+        for label, combiner in [('earliest', window.TimestampCombiner.OUTPUT_AT_EARLIEST),
+                                ('latest', window.TimestampCombiner.OUTPUT_AT_LATEST)]:
+            _ = (rows | label + ' windows' >> beam.WindowInto(
+                window.FixedWindows(10), allowed_lateness=5, timestamp_combiner=combiner,
+                accumulation_mode=trigger.AccumulationMode.ACCUMULATING,
+                trigger=trigger.AfterWatermark(late=trigger.AfterCount(1)))
                  | label + ' sum' >> beam.CombinePerKey(sum)
                  | label + ' record' >> beam.Map(record, filename, label, True))
 

@@ -36,6 +36,18 @@ const stream = [
   ['watermark', 20],
   ['add', 'red', -3, 12],
 ];
+// Exercise local timestamp holds independently of other keys' output watermarks.
+const corrections = [
+  ['add', 'order', 2, 1],
+  ['add', 'order', 4, 3],
+  ['watermark', 10],
+  ['add', 'order', 3, 2],
+  ['watermark', 18],
+  ['add', 'order', 7, 13],
+  ['add', 'order', 9, 18],
+  ['watermark', 20],
+  ['add', 'order', 5, 13],
+];
 
 const localPython = fileURLToPath(
   new URL(
@@ -47,7 +59,7 @@ const oracle = spawnSync(
   process.env.BEAM_PYTHON ?? (existsSync(localPython) ? localPython : 'python3'),
   [fileURLToPath(new URL('oracle.py', import.meta.url))],
   {
-    input: JSON.stringify({ rows, stream }),
+    input: JSON.stringify({ rows, stream, corrections }),
     encoding: 'utf8',
     maxBuffer: 16 * 1024 * 1024,
     timeout: 120_000,
@@ -62,13 +74,17 @@ const inputs = p
   .create(rows)
   .withTimestamps((row) => row[2] * 1000)
   .map(([key, value]) => kv(key, value));
-const events = new TestStream().advanceWatermarkTo(0);
-for (const [kind, a, b, t] of stream) {
-  if (kind === 'watermark') events.advanceWatermarkTo(a * 1000);
-  else if (kind === 'clock') events.advanceProcessingTimeBy(a * 1000);
-  else events.add(kv(a, b), t * 1000);
+function replay(sequence) {
+  const events = new TestStream().advanceWatermarkTo(0);
+  for (const [kind, a, b, t] of sequence) {
+    if (kind === 'watermark') events.advanceWatermarkTo(a * 1000);
+    else if (kind === 'clock') events.advanceProcessingTimeBy(a * 1000);
+    else events.add(kv(a, b), t * 1000);
+  }
+  return p.stream(events);
 }
-const source = p.stream(events);
+const source = replay(stream);
+const corrected = replay(corrections);
 const plans = {
   fixed: inputs.windowInto(fixedWindows(17000, -3000)),
   sliding: inputs.windowInto(slidingWindows(23000, 7000, 2000)),
@@ -81,6 +97,16 @@ const plans = {
         early: afterCount(2),
         late: afterCount(1),
         accumulation,
+      }),
+    ]),
+  ),
+  ...Object.fromEntries(
+    ['earliest', 'latest'].map((timestampCombiner) => [
+      timestampCombiner,
+      corrected.windowInto(fixedWindows(10000), {
+        allowedLateness: 5000,
+        accumulation: 'accumulating',
+        timestampCombiner,
       }),
     ]),
   ),

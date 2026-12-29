@@ -33,10 +33,11 @@ run directly in Node.js. The runner shares common steps across outputs and scope
 ## Files and tables
 
 Text and JSON Lines readers handle multiple files, UTF-8 byte order marks, header skipping, and physical
-line numbers. File writers stage output beside the destination and publish on success. Parquet readers
-use byte ranges and support projection, limits and filters. The Parquet writer streams batches. Iceberg
-readers accept local and bound table handles. Each append consumes a finite pipeline and returns the
-resulting table handle.
+line numbers. File writers stage output beside the destination and publish on success.
+[Arrow transforms](GUIDE.md#arrow-ipc) read sequential streams or projected file ranges and write typed
+IPC streams in bounded batches. Parquet readers use byte ranges and support projection, limits and
+filters. The Parquet writer streams batches. Iceberg readers accept local and bound table handles. Each
+append consumes a finite pipeline and returns the resulting table handle.
 
 ## Binary interoperability
 

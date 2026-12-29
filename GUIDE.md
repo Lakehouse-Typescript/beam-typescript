@@ -73,14 +73,69 @@ explicit clocks, cancellation, and memory use.
 | ------------------------- | --------------------------------------------------------------------------- |
 | `beam-typescript`         | `create`, `from`, `live`, `stream`, `iterate`, `iterateWindowed`, `forEach` |
 | `beam-typescript/io`      | `readText`, `writeText`, `readJsonLines`, `writeJsonLines`                  |
+| `beam-typescript/arrow`   | `readArrow`, `writeArrow` with `arrow-typescript`                           |
 | `beam-typescript/parquet` | `readParquet`, `writeParquet` with `parquet-typescript`                     |
 | `beam-typescript/iceberg` | `readIceberg`, `appendIceberg` with `iceberg-typescript`                    |
 | `beam-typescript/coders`  | Composable binary encoders and decoders for Beam values                     |
 
-Install the optional peers with `npm install parquet-typescript iceberg-typescript` in a consumer
-project. The checkout includes both for development. Run `node examples/lakehouse.mjs` to write a Parquet
-file, aggregate sales, and scan the newly committed Iceberg snapshot. The example uses temporary storage
-and removes it on completion.
+Install the peers for the formats you use. The checkout includes all three for development.
+
+### Arrow IPC
+
+Install `arrow-typescript` alongside `beam-typescript`. Run [the Arrow example](examples/arrow.mjs) with
+`node examples/arrow.mjs` to read an IPC file, filter by a microsecond timestamp and write a stream.
+Int64 IDs, decimal coefficients and timestamp ticks stay exact as `bigint` values.
+
+```ts
+import { Pipeline } from 'beam-typescript';
+import { readArrow, writeArrow } from 'beam-typescript/arrow';
+import { field, schema, timestamp } from 'arrow-typescript';
+
+const pipeline = new Pipeline();
+const fields = schema([field('id', 'int64', false), field('created', timestamp('us', 'UTC'), false)]);
+const orders = pipeline.apply(readArrow('orders.arrow', { format: 'file', columns: ['id', 'created'] }));
+await orders.apply(writeArrow('orders.arrows', fields, { batchSize: 4096 }));
+```
+
+Choose the IPC format explicitly, including when the same source supports both access patterns.
+
+- `format: 'file'` reads the footer and fetches selected columns by byte range. Pass a local path, bytes
+  or a source with `size` and `readRange(offset, length, signal?)` or `readAt`. An OpenDAL snapshot works
+  directly. `maxConcurrentReads` controls parallel range requests.
+- `format: 'stream'` reads sequential chunks. Pass a path, bytes, a Web response body or a sync or async
+  iterable of `Uint8Array` chunks. For a fresh HTTP request on each execution, pass a factory accepting
+  the execution signal.
+
+```ts
+import { Pipeline } from 'beam-typescript';
+import { readArrow } from 'beam-typescript/arrow';
+
+const orders = new Pipeline().apply(
+  readArrow(
+    async (signal) => {
+      const response = await fetch('https://example.org/orders.arrows', { signal });
+      if (!response.ok || !response.body) throw new Error('Expected an Arrow stream');
+      return response.body;
+    },
+    { format: 'stream', columns: ['id'] },
+  ),
+);
+for await (const row of orders) console.log(row.id);
+```
+
+For finite exports produced by `writeArrow`, set `requireEndMarker: true` alongside
+`format: 'stream'`. The reader then verifies the explicit IPC marker and the final transport read.
+The default also accepts clean EOF between complete frames.
+
+`writeArrow` publishes the completed stream atomically. Set `overwrite: true` to replace an existing
+result after success. It also accepts `compression`, `dictionaryColumns` and a cancellation `signal`. See
+[publishing data](docs/semantics.md#publishing-data) for batching and replay details.
+
+### Parquet and Iceberg
+
+Install `parquet-typescript` and `iceberg-typescript`. Run `node examples/lakehouse.mjs` to write a
+Parquet file, aggregate sales, and scan the newly committed Iceberg snapshot. The example uses temporary
+storage and removes it on completion.
 
 `readParquet(input, options)` accepts a path, `Uint8Array`, `ArrayBuffer`, a Parquet `RangeFile`, or a
 source with `size` in bytes and `readRange(offset, length, signal?)`. Return exactly `length` bytes as a
