@@ -102,3 +102,71 @@ test(
     await assert.rejects(iterator.next(), (e) => e === reason);
   },
 );
+
+test('event iteration preserves controls and emits a sliding-window element once', async () => {
+  const events = new TestStream()
+    .add(-1, -10)
+    .advanceWatermarkTo(-1)
+    .advanceProcessingTimeBy(10)
+    .add(2, -3)
+    .advanceWatermarkToInfinity();
+  const source = new Pipeline().stream(events).windowInto(slidingWindows(20, 5));
+  const iterator = source.iterateEvents();
+  for (const event of events) {
+    assert.deepEqual(await iterator.next(), { done: false, value: event });
+  }
+  const end = await iterator.next();
+  assert.ok(end.done);
+  assert.equal(end.value.steps.at(-1).elementsOut, 2);
+  const replay = new Pipeline().stream((signal) => source.iterateEvents({ signal }));
+  assert.deepEqual(await Array.fromAsync(replay.iterateEvents()), [...events]);
+  assert.equal((await source.collectWindowed()).length, 8);
+});
+
+test('a downstream event stream follows aggregate holds and the order of late corrections', async () => {
+  const input = new TestStream()
+    .add(1, 2)
+    .advanceWatermarkTo(8)
+    .add(2, 6)
+    .advanceWatermarkTo(10)
+    .add(3, 1);
+  const output = new Pipeline()
+    .stream(input)
+    .windowInto(fixedWindows(10), {
+      timestampCombiner: 'earliest',
+      accumulation: 'accumulating',
+      allowedLateness: 5,
+    })
+    .combineGlobally(sum());
+  const expected = new TestStream()
+    .advanceWatermarkTo(2)
+    .add(3, 2)
+    .advanceWatermarkTo(10)
+    .add(6, 9)
+    .advanceWatermarkToInfinity();
+  assert.deepEqual(await Array.fromAsync(output.iterateEvents()), [...expected]);
+});
+
+test('a backpressured event reader closes a pending source on return', { timeout: 2000 }, async () => {
+  const reading = Promise.withResolvers();
+  let entered = false;
+  let closed = false;
+  const source = new Pipeline().stream(async function* (signal) {
+    try {
+      yield { kind: 'watermark', timestamp: 42 };
+      entered = true;
+      reading.resolve();
+      await new Promise((resolve) => signal.addEventListener('abort', resolve, { once: true }));
+    } finally {
+      closed = true;
+    }
+  });
+  const iterator = source.iterateEvents();
+  assert.deepEqual((await iterator.next()).value, { kind: 'watermark', timestamp: 42 });
+  assert.equal(entered, false);
+  const pending = assert.rejects(iterator.next(), { name: 'AbortError' });
+  await reading.promise;
+  await iterator.return();
+  await pending;
+  assert.ok(closed);
+});

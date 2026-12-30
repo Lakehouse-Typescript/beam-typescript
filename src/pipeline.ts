@@ -500,6 +500,15 @@ export class PCollection<T> implements AsyncIterable<T> {
     return iterate((receive, run) => this.forEach(receive, run), options);
   }
 
+  /** Pull each element once, alongside the output watermarks and processing clock. */
+  iterateEvents(options: RunOptions = {}): AsyncGenerator<StreamEvent<T>, RunMetrics, void> {
+    return iterate((receive, run) => {
+      const forward: Receiver<T> = (msg) =>
+        receive(msg.kind === 'element' ? timestamped(msg.value, msg.timestamp) : { ...msg });
+      return execute([[this.step, forward as Receiver<unknown>]], run);
+    }, options);
+  }
+
   /** Pull one pane at a time with its event-time window, timestamp and trigger metadata. */
   iterateWindowed(options: RunOptions = {}): AsyncGenerator<WindowedValue<T>, RunMetrics, void> {
     return iterate((receive, run) => this.forEachWindowed(receive, run), options);

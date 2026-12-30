@@ -79,16 +79,32 @@ For a live feed, pass a factory to
 advances processing time while the source is idle. [Execution and time](docs/semantics.md) covers
 explicit clocks, cancellation, and memory use.
 
+### Pass event time to another pipeline
+
+Use `iterateEvents({ signal })` to forward timestamped elements, processing ticks and output watermarks.
+The iterator emits each element once, including elements that belong to several sliding windows.
+`withWindow()` makes the original pane and window part of the value when the receiver needs them.
+
+```ts
+const second = new Pipeline().stream((signal) => trips.iterateEvents({ signal }));
+const replayedTrips = await second.collectWindowed();
+```
+
+The [Flink example](examples/flink.mjs) passes a live collection to `beamSource(purchases)` from
+`flink-typescript`. Install both packages and run `node examples/flink.mjs`. A Beam watermark of 10 ms
+closes the window `[0, 10)` in both runners. The printed totals are 10, 15 and 26. The last purchase
+arrives after the five-millisecond allowance and goes to the late output.
+
 ## Data sources and sinks
 
-| Import                    | Operations                                                                  |
-| ------------------------- | --------------------------------------------------------------------------- |
-| `beam-typescript`         | `create`, `from`, `live`, `stream`, `iterate`, `iterateWindowed`, `forEach` |
-| `beam-typescript/io`      | `readText`, `writeText`, `readJsonLines`, `writeJsonLines`                  |
-| `beam-typescript/arrow`   | `readArrow`, `writeArrow` with `arrow-typescript`                           |
-| `beam-typescript/parquet` | `readParquet`, `writeParquet` with `parquet-typescript`                     |
-| `beam-typescript/iceberg` | `readIceberg`, `appendIceberg` with `iceberg-typescript`                    |
-| `beam-typescript/coders`  | Composable binary encoders and decoders for Beam values                     |
+| Import                    | Operations                                                                                   |
+| ------------------------- | -------------------------------------------------------------------------------------------- |
+| `beam-typescript`         | `create`, `from`, `live`, `stream`, `iterate`, `iterateEvents`, `iterateWindowed`, `forEach` |
+| `beam-typescript/io`      | `readText`, `writeText`, `readJsonLines`, `writeJsonLines`                                   |
+| `beam-typescript/arrow`   | `readArrow`, `writeArrow` with `arrow-typescript`                                            |
+| `beam-typescript/parquet` | `readParquet`, `writeParquet` with `parquet-typescript`                                      |
+| `beam-typescript/iceberg` | `readIceberg`, `appendIceberg` with `iceberg-typescript`                                     |
+| `beam-typescript/coders`  | Composable binary encoders and decoders for Beam values                                      |
 
 Install the peers for the formats you use. The checkout includes all three for development.
 

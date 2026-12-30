@@ -15,11 +15,14 @@ resources.
 
 `collect`, `collectWindowed` and `run` keep all selected results. `iterate` hands off one value at a
 time. `iterateWindowed` emits one result per window membership and includes the pane, timestamp and
-window bounds. Both iterators return run metrics on normal completion. Breaking out of a `for await` loop
-cancels that run. Calling `return()` during a pending `next()` signals the source immediately. The
-pending read rejects with `AbortError` and the close resolves after the runner stops. `forEach` awaits
-each consumer before continuing. Sources may have one read in flight each. Independent sources interleave
-as reads complete. Use an explicit sort after collection when output order matters.
+window bounds. `iterateEvents` sends timestamped elements and both clocks in runner order. Each element
+appears once. An aggregate forwards its output watermark after applying timestamp holds. The receiving
+pipeline assigns its own windows. All three iterators return run metrics on normal completion. Breaking
+out of a `for await` loop cancels that run. Calling `return()` during a pending `next()` signals the
+source immediately. The pending read rejects with `AbortError` and the close resolves after the runner
+stops. `forEach` awaits each consumer before continuing. Sources may have one read in flight each.
+Independent sources interleave as reads complete. Use an explicit sort after collection when output order
+matters.
 
 `map`, `flatMap` and `filter` operate on each element once, preserving all its window memberships.
 `parDo` and `doFn` invoke the callback for each window, with the current timestamp, pane and metrics.

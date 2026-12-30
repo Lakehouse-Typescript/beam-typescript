@@ -20,6 +20,10 @@ function expectType<T>(_value: T): void {}
 const p = new Pipeline();
 const rows = p.create([{ name: 'blue', value: 2 }]);
 expectType<AsyncIterable<{ name: string; value: number }>>(rows);
+expectType<AsyncIterable<StreamEvent<{ name: string; value: number }>>>(rows.iterateEvents());
+expectType<PCollection<{ name: string; value: number }>>(
+  p.stream((signal) => rows.iterateEvents({ signal })),
+);
 const pairs = rows.map((row) => kv(row.name, row.value));
 expectType<PCollection<KV<string, number>>>(pairs);
 const sums = pairs.combinePerKey(sum());

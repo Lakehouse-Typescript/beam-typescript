@@ -16,7 +16,7 @@ run directly in Node.js. The runner shares common steps across outputs and scope
 | Aggregate             | `combineGlobally`, `combinePerKey`, `combineBy`, `count`, `countPerElement`, `distinct`                                                          |
 | Choose an accumulator | `sum`, `count`, `mean`, `min`, `max`, `top`, `latest`, `toList` or a custom `CombineFn`                                                          |
 | Share bounded lookups | `asSingleton`, `asList`, `asMap`, `mapWithSideInput`                                                                                             |
-| Inspect results       | `explain`, `collect`, `collectWindowed`, `withWindow`, `forEach`, `forEachWindowed`, `iterate`, `iterateWindowed`                                |
+| Inspect results       | `explain`, `collect`, `collectWindowed`, `withWindow`, `forEach`, `forEachWindowed`, `iterate`, `iterateEvents`, `iterateWindowed`               |
 | Measure execution     | Per-step element totals, user counters, distributions, gauges and pane counts                                                                    |
 
 ## Streaming
