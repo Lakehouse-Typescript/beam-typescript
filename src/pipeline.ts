@@ -6,6 +6,7 @@ import {
   TestStream,
   windowed,
   type KV,
+  type StreamEvent,
   type MaybePromise,
   type Values,
   type WindowedValue,
@@ -33,6 +34,7 @@ import {
   type RunMetrics,
   type RunOptions,
   type Source,
+  type SourceSnapshot,
   type Step,
 } from './runtime.js';
 import { stateful, type StatefulFn } from './state.js';
@@ -85,7 +87,7 @@ export class Pipeline {
   #next = 0;
   #source<T>(
     name: string,
-    source: Source<T> | readonly T[],
+    source: Source<T> | SourceSnapshot<T>,
     bounded: boolean,
     tickInterval?: number,
   ): PCollection<T> {
@@ -102,7 +104,7 @@ export class Pipeline {
 
   /** Snapshot the input sequence now. User values are treated as immutable. */
   create<T>(values: Iterable<T>): PCollection<T> {
-    return this.#source('Create', Array.from(values), true);
+    return this.#source('Create', { values: Array.from(values) }, true);
   }
 
   /** Open a fresh finite iterable on each execution. */
@@ -116,13 +118,15 @@ export class Pipeline {
     );
   }
 
-  /** Supply elements and clock changes incrementally. Completion sends a final watermark. */
-  stream<T>(source: Source<T> | TestStream<T>, name = 'Stream'): PCollection<T> {
-    if (source instanceof TestStream) {
-      const events = [...source];
-      return this.#source(name, () => events, false);
-    }
-    return this.#source(name, source, false);
+  /** Replay an event sequence or open a fresh source on each run. Completion sends a final watermark. */
+  stream<T>(
+    source: Source<T> | TestStream<T> | readonly StreamEvent<T>[],
+    name = 'Stream',
+  ): PCollection<T> {
+    if (typeof source === 'function') return this.#source(name, source, false);
+    if (!(source instanceof TestStream || Array.isArray(source)))
+      throw new TypeError('Invalid stream source');
+    return this.#source<T>(name, { events: [...source] }, false);
   }
 
   live<T>(factory: SourceFactory<T>, options: LiveOptions<T>): PCollection<T> {

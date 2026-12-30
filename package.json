@@ -80,10 +80,14 @@
     "format:check": "prettier --check src test scripts examples reference/*.mjs package.json tsconfig*.json README.md FEATURES.md docs",
     "check": "npm run format:check && npm run typecheck && npm test && npm run test:package",
     "prepack": "npm run clean && npm run build",
-    "test:stress": "npm run build && node --max-old-space-size=64 scripts/stress.mjs"
+    "test:stress": "npm run build && node --max-old-space-size=64 scripts/stress.mjs",
+    "lint": "node scripts/lint.mjs",
+    "lint:folders": "node scripts/lint.mjs --folders",
+    "lint:code": "oxlint . --disable-nested-config --format unix"
   },
   "devDependencies": {
     "@types/node": ">=22",
+    "oxlint": ">=1.95.0",
     "prettier": ">=3",
     "typescript": ">=5.9",
     "iceberg-typescript": ">=0.1.2",

@@ -58,6 +58,18 @@ This prints `early 20`, `onTime 25`, and `late 29`. All time values are millisec
 [revenue](examples/revenue.mjs) for expired data and [timers](examples/timers.mjs) for a per-key
 inactivity deadline.
 
+Replay a recorded array by passing it directly to `stream`. The pipeline snapshots the sequence when you
+build it. Each run starts with a fresh clock and advances through the recorded watermarks.
+
+```ts
+import { Pipeline, timestamped, watermark } from 'beam-typescript';
+
+const recorded = [timestamped({ station: 'Mühle', fare: 125 }, 1000), watermark(10000)];
+const trips = new Pipeline().stream(recorded);
+const first = await trips.collectWindowed();
+const replay = await trips.collectWindowed();
+```
+
 Use `iterateWindowed({ signal })` to stream each value with its timestamp, window and pane. For
 accumulating panes, replace the previous total for that key and window when a correction arrives. The
 iterator runs the existing graph directly, so its metrics refer to the original pipeline steps.

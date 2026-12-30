@@ -371,3 +371,53 @@ test('an accumulating early pane keeps the earliest timestamp available to the n
   const final = first.windowInto(fixedWindows(2)).combineGlobally(toList());
   assert.deepEqual(await final.collect(), [[5, 5]]);
 });
+
+test('recorded arrays replay elements, both clocks and late panes across runs', async () => {
+  const events = [
+    timestamped(kv(['Mühle', 9007199254740993n], 10), 1),
+    processingTime(4),
+    watermark(10),
+    timestamped(kv(['Mühle', 9007199254740993n], -2), 9),
+    watermark(15),
+    timestamped(kv(['Mühle', 9007199254740993n], 99), 1),
+    watermark(Infinity),
+  ];
+  const options = { allowedLateness: 5, accumulation: 'accumulating', early: afterProcessingTime(4) };
+  const totals = (source) =>
+    new Pipeline().stream(source).windowInto(fixedWindows(10), options).combinePerKey(sum());
+  const reference = await totals(() => events).collectWindowed();
+  const batch = totals(events);
+  events.length = 0;
+  assert.deepEqual(await batch.collectWindowed(), reference);
+  assert.deepEqual(await batch.collectWindowed(), reference);
+  assert.deepEqual(
+    reference.map(({ pane, value }) => [pane.timing, value[1]]),
+    [
+      ['early', 10],
+      ['onTime', 10],
+      ['late', 8],
+    ],
+  );
+  const p = new Pipeline();
+  const merged = p
+    .stream([timestamped('left', -1), watermark(0)])
+    .flatten(p.stream([timestamped('right', 7), watermark(10)]));
+  assert.deepEqual((await merged.collectWindowed()).map((r) => [r.value, r.timestamp]).sort(), [
+    ['left', -1],
+    ['right', 7],
+  ]);
+});
+
+test('recorded clocks reject the same invalid sequences as a live source', async () => {
+  for (const [events, pattern] of [
+    [[watermark(8), watermark(8)], /strictly increase/],
+    [[processingTime(8), processingTime(7)], /move backwards/],
+    [[watermark(Infinity), timestamped('late', 0)], /after final watermark/],
+    [[{ kind: 'element', value: 1, timestamp: 0.5 }], /timestamp/i],
+    [[{ kind: 'other' }], /invalid stream event/i],
+  ]) {
+    for (const source of [events, () => events]) {
+      await assert.rejects(new Pipeline().stream(source).collect(), pattern);
+    }
+  }
+});

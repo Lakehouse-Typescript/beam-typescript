@@ -71,6 +71,7 @@ function context(stats: StepMetrics, signal: AbortSignal): Context {
 }
 
 export type Source<T> = (signal: AbortSignal) => Values<StreamEvent<T>>;
+export type SourceSnapshot<T> = { values: readonly T[] } | { events: readonly StreamEvent<T>[] };
 export type Emit<T> = (message: Message<T>) => Promise<void>;
 export interface Processor<I> {
   receive(message: Message<I>, port: number): MaybePromise<void>;
@@ -85,7 +86,7 @@ export interface Step {
   readonly inputs: readonly Step[];
   readonly bounded: boolean;
   readonly windowing: Windowing;
-  readonly source?: Source<unknown> | readonly unknown[];
+  readonly source?: Source<unknown> | SourceSnapshot<unknown>;
   readonly tickInterval?: number;
   readonly open?: Operator<unknown, unknown>;
 }
@@ -149,6 +150,27 @@ interface RunningStep {
 }
 export type Receiver<T> = (msg: Message<T>) => MaybePromise<void>;
 
+function advance(
+  reader: { watermark: number; clock: number },
+  event: StreamEvent<unknown>,
+): Message<unknown> {
+  if (reader.watermark === Infinity) throw new RangeError('Event after final watermark');
+  switch (event.kind) {
+    case 'element':
+      return element(event.value, event.timestamp);
+    case 'watermark':
+      if (event.timestamp <= reader.watermark) throw new RangeError('Watermarks must strictly increase');
+      reader.watermark = event.timestamp;
+      return watermark(event.timestamp);
+    case 'processingTime':
+      if (event.timestamp < reader.clock) throw new RangeError('Processing time cannot move backwards');
+      reader.clock = event.timestamp;
+      return processingTime(event.timestamp);
+    default:
+      throw new TypeError('Invalid stream event');
+  }
+}
+
 // One pending read per source. A single completion queue avoids growing a chain of
 // Promise.race callbacks on an idle source while another keeps producing.
 async function pump(
@@ -157,17 +179,23 @@ async function pump(
   controller: AbortController,
 ): Promise<void> {
   signal.throwIfAborted();
-  // A single Create snapshot has neither competing readers nor a clock to multiplex.
+  // A single snapshot has no competing readers or wall-clock ticks to multiplex.
   if (sources.size === 1) {
     const [step, live] = sources.entries().next().value!;
     const source = step.source!;
     if (typeof source !== 'function') {
       try {
-        for (let i = 0; i <= source.length; ++i) {
+        const reader = { watermark: -Infinity, clock: 0 };
+        const size = 'events' in source ? source.events.length : source.values.length;
+        for (let i = 0; i < size; ++i) {
           if ((i + 1) % 1024 === 0) await yieldTurn();
           signal.throwIfAborted();
-          await live.emit(i === source.length ? watermark(Infinity) : element(source[i], 0));
+          await live.emit(
+            'events' in source ? advance(reader, source.events[i]!) : element(source.values[i], 0),
+          );
         }
+        signal.throwIfAborted();
+        if (reader.watermark !== Infinity) await live.emit(watermark(Infinity));
       } catch (error) {
         throw wrap(step, error, signal);
       }
@@ -209,7 +237,11 @@ async function pump(
   }
   async function* iterate(step: Step) {
     const source = step.source!;
-    yield* typeof source === 'function' ? source(signal) : snapshot(source);
+    yield* typeof source === 'function'
+      ? source(signal)
+      : 'events' in source
+        ? source.events
+        : snapshot(source.values);
   }
   signal.addEventListener('abort', notify, { once: true });
   try {
@@ -270,27 +302,7 @@ async function pump(
           if (reader.watermark !== Infinity) await reader.emit(watermark(Infinity));
           continue;
         }
-        if (reader.watermark === Infinity) throw new RangeError('Event after final watermark');
-        const event = item.result.value;
-        switch (event.kind) {
-          case 'element':
-            await reader.emit(element(event.value, event.timestamp));
-            break;
-          case 'watermark':
-            if (event.timestamp <= reader.watermark)
-              throw new RangeError('Watermarks must strictly increase');
-            reader.watermark = event.timestamp;
-            await reader.emit(watermark(event.timestamp));
-            break;
-          case 'processingTime':
-            if (event.timestamp < reader.clock)
-              throw new RangeError('Processing time cannot move backwards');
-            reader.clock = event.timestamp;
-            await reader.emit(processingTime(event.timestamp));
-            break;
-          default:
-            throw new TypeError('Invalid stream event');
-        }
+        await reader.emit(advance(reader, item.result.value));
         signal.throwIfAborted();
         pull(reader);
       } catch (error) {

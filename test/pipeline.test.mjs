@@ -555,3 +555,16 @@ test('iterator cancellation stops consumption between reads', async () => {
   await assert.rejects(iterator.next(), { name: 'AbortError' });
   assert.notEqual(structuralKey(false), structuralKey('false'));
 });
+
+test('tuple keys retain escaped text, sparse slots and independent byte offsets', () => {
+  const bytes = new Uint8Array([9, 0, 255, 1]);
+  const ref = { note: 'a\0b', bytes: bytes.subarray(1, 3) };
+  assert.equal(
+    structuralKey(['é', 9007199254740993n, , -0, ref, ref]),
+    '["é",9007199254740993n,u,0,{"bytes":bAP8=,"note":"a\\u0000b"},{"bytes":bAP8=,"note":"a\\u0000b"}]',
+  );
+  assert.notEqual(structuralKey(['a,b', 'c']), structuralKey(['a', 'b,c']));
+  const outer = [ref];
+  outer.push({ next: [outer] });
+  assert.throws(() => structuralKey(outer), /Cyclic grouping key/);
+});

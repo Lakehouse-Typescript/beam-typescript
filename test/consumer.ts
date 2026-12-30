@@ -109,3 +109,8 @@ rows.apply(writeText('invalid.txt'));
 new (await import('beam-typescript')).PCollection();
 const live = p.live(() => [{ time: 7, amount: 3 }], { timestamp: (row) => row.time, watermarkLag: 1 });
 expectType<PCollection<number>>(live.map((row) => row.amount));
+
+const recorded = [timestamped(kv('Berlin', 9007199254740993n), 0), watermark(5)] as const;
+expectType<PCollection<KV<string, bigint>>>(p.stream(recorded));
+// @ts-expect-error Rows without event clocks belong in create().
+p.stream([{ name: 'Berlin' }]);
