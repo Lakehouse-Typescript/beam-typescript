@@ -5,7 +5,7 @@ implementation of the
 [Apache Beam programming model](https://beam.apache.org/documentation/programming-guide/) runs batch and
 streaming pipelines locally on arrays, files and live events.
 
-Node.js 22.15+ · [Quick start](#quick-start) ·
+Node.js 22.15+ · [Quick start](#quick-start) · [Next step](#resume-a-file-pipeline) ·
 [Features](https://github.com/Lakehouse-Typescript/beam-typescript/blob/main/FEATURES.md) ·
 [Guide](https://github.com/Lakehouse-Typescript/beam-typescript/blob/main/GUIDE.md) ·
 [Ecosystem](https://github.com/Lakehouse-Typescript/lakehouse-ecosystem-docs) · [Apache 2.0](LICENSE) ·
@@ -74,5 +74,14 @@ purchases. Import `top` from `beam-typescript`.
 
 </details>
 
+## Resume a file pipeline
+
+The [order sync][worked-example] reads Arrow files in batches and resumes
+after a restart. Compare the final order ID and decimal amount to see which
+values cross the checkpoint unchanged.
+
 [Pipeline guide](GUIDE.md) · [Execution and time](docs/semantics.md) ·
 [Arrow, Parquet and Iceberg](GUIDE.md#data-sources-and-sinks) · [Examples](examples)
+
+[worked-example]:
+https://github.com/Lakehouse-Typescript/lakehouse-ecosystem-docs/blob/main/docs/guides/order-changes.md
