@@ -20,9 +20,9 @@ appears once. An aggregate forwards its output watermark after applying timestam
 pipeline assigns its own windows. All three iterators return run metrics on normal completion. Breaking
 out of a `for await` loop cancels that run. Calling `return()` during a pending `next()` signals the
 source immediately. The pending read rejects with `AbortError` and the close resolves after the runner
-stops. `forEach` awaits each consumer before continuing. Sources may have one read in flight each.
-Independent sources interleave as reads complete. Use an explicit sort after collection when output order
-matters.
+stops. `forEach` awaits each consumer before continuing. If a callback aborts a run, the runner skips the
+remaining sliding windows for that element. Sources may have one read in flight each. Independent sources
+interleave as reads complete. Use an explicit sort after collection when output order matters.
 
 `map`, `flatMap` and `filter` operate on each element once, preserving all its window memberships.
 `parDo` and `doFn` invoke the callback for each window, with the current timestamp, pane and metrics.
@@ -97,6 +97,10 @@ selection. For an unbounded global grouping, choose an early condition to obtain
 `kv(k, v)` creates a readonly pair. `structuralKey` compares scalar values, arrays, plain records with
 sorted field names, dates, and byte arrays by value. It groups signed zero together and preserves the
 difference between strings, numbers and bigints. Convert custom objects to plain records before grouping.
+
+`distinct()` emits each key once per nonempty pane. An early firing can leave an empty discarding pane at
+the window boundary. In that case, `countPerElement()` reports zero and `distinct()` skips the key.
+Accumulating panes and late updates can emit the key again.
 
 `groupByKey` and `coGroupByKey` retain values by key and window. Joins emit the Cartesian product of
 matching groups. Outer joins use `undefined` for a missing side. For bounded memory per active group,

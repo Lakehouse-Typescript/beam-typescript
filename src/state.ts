@@ -1,7 +1,7 @@
 import { Deadlines } from './deadlines.js';
 import { type KV, type MaybePromise, type Values, watermark } from './events.js';
 import { checkPair, structuralKey } from './keys.js';
-import type { Context, Operator } from './runtime.js';
+import { eachWindow, type Context, type Operator } from './runtime.js';
 import { checkTimestamp, integer, NO_FIRING, type Window, type Windowing } from './windows.js';
 
 export type TimeDomain = 'eventTime' | 'processingTime';
@@ -175,11 +175,11 @@ export function stateful<K, V, S, O>(
         checkPair(msg.value);
         const [key, value] = msg.value;
         const encoded = structuralKey(key);
-        for (const window of msg.windows) {
+        await eachWindow(msg.windows, metrics.signal, async (window) => {
           const expires = window.end + strategy.allowedLateness;
           if (expires <= input) {
             metrics.counter('lateDropped');
-            continue;
+            return;
           }
           const code = window.start + ':' + encoded;
           let owner = cells.get(code);
@@ -192,7 +192,7 @@ export function stateful<K, V, S, O>(
           releaseCleared(owner);
           await fire('eventTime', input);
           await fire('processingTime', clock);
-        }
+        });
         await forward();
       },
     };

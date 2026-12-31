@@ -15,7 +15,6 @@ import { iterate } from './iterate.js';
 import { aggregate } from './group.js';
 import { checkPair } from './keys.js';
 import {
-  eachWindow,
   keyedView,
   mergeInputs,
   processElements,
@@ -26,6 +25,7 @@ import {
   type ProcessFn,
 } from './operators.js';
 import {
+  eachWindow,
   execute,
   explain,
   type Operator,
@@ -408,7 +408,10 @@ export class PCollection<T> implements AsyncIterable<T> {
     return this.keyBy((v) => v).combinePerKey(count());
   }
   distinct(): PCollection<T> {
-    return this.countPerElement().keys();
+    const counts = this.countPerElement();
+    // An early firing can leave an empty discarding pane at the window boundary.
+    const mayBeEmpty = this.windowing.early && this.windowing.accumulation === 'discarding';
+    return (mayBeEmpty ? counts.filter(([, n]) => n > 0) : counts).keys();
   }
 
   coGroupByKey<K, L, R>(
@@ -545,7 +548,10 @@ export class PCollection<T> implements AsyncIterable<T> {
     fn: (value: WindowedValue<T>) => MaybePromise<void>,
     options: RunOptions = {},
   ): Promise<RunMetrics> {
-    const receive: Receiver<T> = (msg) => (msg.kind === 'element' ? eachWindow(msg, fn) : undefined);
+    const receive: Receiver<T> = (msg) =>
+      msg.kind === 'element'
+        ? eachWindow(msg.windows, options.signal, (window) => fn(windowed(msg, window)))
+        : undefined;
     return execute([[this.step, receive as Receiver<unknown>]], options);
   }
 }

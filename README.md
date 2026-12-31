@@ -76,12 +76,11 @@ purchases. Import `top` from `beam-typescript`.
 
 ## Resume a file pipeline
 
-The [order sync][worked-example] reads Arrow files in batches and resumes
-after a restart. Compare the final order ID and decimal amount to see which
-values cross the checkpoint unchanged.
+The [order sync][worked-example] reads Arrow files in batches and resumes after a restart. Compare the
+final order ID and decimal amount to see which values cross the checkpoint unchanged.
 
 [Pipeline guide](GUIDE.md) · [Execution and time](docs/semantics.md) ·
 [Arrow, Parquet and Iceberg](GUIDE.md#data-sources-and-sinks) · [Examples](examples)
 
 [worked-example]:
-https://github.com/Lakehouse-Typescript/lakehouse-ecosystem-docs/blob/main/docs/guides/order-changes.md
+  https://github.com/Lakehouse-Typescript/lakehouse-ecosystem-docs/blob/main/docs/guides/order-changes.md

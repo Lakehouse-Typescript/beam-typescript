@@ -179,6 +179,46 @@ function paneRows(rows) {
   return rows.map((r) => [r.value, r.pane.timing, r.pane.index, r.pane.isFirst, r.pane.isLast]);
 }
 
+test('distinct skips empty discarding panes without changing the underlying counts', async () => {
+  for (const spec of [fixedWindows(10), sessionWindows(10)]) {
+    const p = new Pipeline();
+    const rows = p
+      .stream(new TestStream().add('a', 0).advanceWatermarkTo(10))
+      .windowInto(spec, { early: afterCount(1) });
+    const distinct = rows.distinct();
+    const { values } = await p.run({
+      counts: rows.countPerElement(),
+      keys: distinct.withWindow(),
+      total: distinct.windowInto(fixedWindows(10)).count(),
+    });
+    assert.deepEqual(values.counts, [
+      ['a', 1],
+      ['a', 0],
+    ]);
+    assert.deepEqual(paneRows(values.keys), [['a', 'early', 0, true, false]]);
+    assert.deepEqual(values.total, [1]);
+  }
+});
+
+test('distinct preserves nonempty on-time, accumulating and late panes', async () => {
+  const events = new TestStream().add('a', 1).add('a', 2).add('b', 3).advanceWatermarkTo(10).add('a', 4);
+  for (const accumulation of ['discarding', 'accumulating']) {
+    const rows = await new Pipeline()
+      .stream(events)
+      .windowInto(fixedWindows(10), { early: afterCount(2), allowedLateness: 5, accumulation })
+      .distinct()
+      .collectWindowed();
+    const panes = (key) =>
+      rows.filter(({ value }) => value === key).map(({ pane }) => [pane.timing, pane.index]);
+    assert.deepEqual(panes('a'), [
+      ['early', 0],
+      ...(accumulation === 'accumulating' ? [['onTime', 1]] : []),
+      ['late', 2],
+    ]);
+    assert.deepEqual(panes('b'), [['onTime', 0]]);
+  }
+});
+
 test('the default trigger observes expiry exactly at end plus allowed lateness', async () => {
   const p = new Pipeline();
   const s = new TestStream()

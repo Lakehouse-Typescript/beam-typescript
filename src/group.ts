@@ -1,3 +1,4 @@
+import { setImmediate as yieldTurn } from 'node:timers/promises';
 import type { CombineFn } from './combine.js';
 import { Deadlines } from './deadlines.js';
 import { type KV, watermark } from './events.js';
@@ -217,7 +218,13 @@ export function aggregate<K, V, A, O>(
         const [key, value] = msg.value;
         const code = structuralKey(key);
         received = true;
-        for (const window of msg.windows) {
+        // Keep ordinary accumulator updates synchronous between firings.
+        for (let i = 0; i < msg.windows.length; i++) {
+          if (i > 0 && i % 1024 === 0) {
+            await yieldTurn();
+          }
+          context.signal.throwIfAborted();
+          const window = msg.windows[i]!;
           if (window.end + allowedLateness <= inputWatermark) {
             context.counter('lateDropped');
             continue;

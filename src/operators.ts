@@ -1,14 +1,5 @@
-import {
-  type Element,
-  type MaybePromise,
-  type Message,
-  type Values,
-  type WindowedValue,
-  processingTime,
-  watermark,
-  windowed,
-} from './events.js';
-import { type Context, type Operator, type Step } from './runtime.js';
+import { type MaybePromise, type Message, type Values, processingTime, watermark } from './events.js';
+import { eachWindow, type Context, type Operator, type Step } from './runtime.js';
 import { assignNormalized, maxTimestamp, type Window, type PaneInfo } from './windows.js';
 import { structuralKey } from './keys.js';
 
@@ -29,9 +20,9 @@ export function processElements<I, O>(factory: () => DoFn<I, O>): Operator<I, O>
     const fn = factory();
     await fn.setup?.(context);
     return {
-      async receive(msg) {
+      receive(msg) {
         if (msg.kind !== 'element') return emit(msg);
-        for (const window of msg.windows) {
+        return eachWindow(msg.windows, context.signal, async (window) => {
           const values = await fn.process(msg.value, {
             ...context,
             window,
@@ -40,7 +31,7 @@ export function processElements<I, O>(factory: () => DoFn<I, O>): Operator<I, O>
           });
           if (values !== undefined)
             for await (const value of values) await emit({ ...msg, value, windows: [window] });
-        }
+        });
       },
       async close() {
         await fn.teardown?.();
@@ -120,7 +111,7 @@ export function withSide<I, S, O>(
   view: SideInput<S>,
   fn: (value: I, side: S) => MaybePromise<O>,
 ): Operator<unknown, O> {
-  return (emit) => {
+  return (emit, context) => {
     const buckets = new Map<number, unknown[]>();
     const ready = new Map<number, S>();
     const pending: Message<I>[] = [];
@@ -143,8 +134,9 @@ export function withSide<I, S, O>(
       if (msg.kind !== 'element') return emit(msg);
       if (spec.kind === 'global')
         return emit({ ...msg, value: await fn(msg.value, lookup(msg.windows[0]!)) });
-      for (const window of msg.windows)
+      return eachWindow(msg.windows, context.signal, async (window) => {
         await emit({ ...msg, value: await fn(msg.value, lookup(window)), windows: [window] });
+      });
     }
     return {
       sidePort: 1,
@@ -169,11 +161,4 @@ export function withSide<I, S, O>(
       },
     };
   };
-}
-
-export async function eachWindow<T>(
-  msg: Element<T>,
-  receive: (item: WindowedValue<T>) => MaybePromise<void>,
-): Promise<void> {
-  for (const window of msg.windows) await receive(windowed(msg, window));
 }

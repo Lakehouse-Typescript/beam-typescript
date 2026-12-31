@@ -10,7 +10,7 @@ import {
   type Values,
   type MaybePromise,
 } from './events.js';
-import { type Windowing } from './windows.js';
+import type { Window, Windowing } from './windows.js';
 
 export interface RunOptions {
   readonly signal?: AbortSignal;
@@ -149,6 +149,22 @@ interface RunningStep {
   children: Array<(msg: Message<unknown>) => Promise<void>>;
 }
 export type Receiver<T> = (msg: Message<T>) => MaybePromise<void>;
+
+// A single element can visit 100,000 windows without emitting anything. Give timers
+// a turn even when neither the source nor the output advances during that work.
+export async function eachWindow(
+  windows: readonly Window[],
+  signal: AbortSignal | undefined,
+  visit: (window: Window) => MaybePromise<void>,
+): Promise<void> {
+  for (let i = 0; i < windows.length; i++) {
+    if (i > 0 && i % 1024 === 0) {
+      await yieldTurn();
+    }
+    signal?.throwIfAborted();
+    await visit(windows[i]!);
+  }
+}
 
 function advance(
   reader: { watermark: number; clock: number },
