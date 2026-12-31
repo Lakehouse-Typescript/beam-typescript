@@ -1,6 +1,6 @@
 import { type MaybePromise, type Message, type Values, processingTime, watermark } from './events.js';
 import { eachWindow, type Context, type Operator, type Step } from './runtime.js';
-import { assignNormalized, maxTimestamp, type Window, type PaneInfo } from './windows.js';
+import { earliestWindowStart, maxTimestamp, type Window, type PaneInfo } from './windows.js';
 import { structuralKey } from './keys.js';
 
 export interface ProcessContext extends Context {
@@ -119,9 +119,10 @@ export function withSide<I, S, O>(
     const spec = view.step.windowing.spec;
     let complete = false;
     function lookup(window: Window): S {
-      const mapped = assignNormalized(spec, maxTimestamp(window)).at(-1);
-      if (!mapped) throw new Error('Main window has no matching side window');
-      const id = mapped.start;
+      const id = earliestWindowStart(spec, maxTimestamp(window));
+      if (id === undefined) {
+        throw new Error('Main window has no matching side window');
+      }
       if (!ready.has(id)) {
         const items = buckets.get(id);
         if (!items) return (missing ??= { value: view.build([]) }).value;

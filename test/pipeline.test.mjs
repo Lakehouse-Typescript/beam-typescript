@@ -20,6 +20,7 @@ import {
   globalWindows,
   sessionWindows,
   slidingWindows,
+  MAX_TIMESTAMP,
   structuralKey,
   timestamped,
   watermark,
@@ -523,6 +524,40 @@ test('a side view with a gap identifies an unmappable main window', async () => 
   const side = p.create([1]).windowInto(slidingWindows(2, 10)).asList();
   const main = p.create([1]).windowInto(fixedWindows(5));
   await assert.rejects(main.mapWithSideInput(side, (_, s) => s).collect(), /no matching side window/);
+});
+
+test('sliding side inputs use the earliest match for each main window, even before the epoch', async () => {
+  const p = new Pipeline();
+  const side = p
+    .create([-12, -10, -7, -4, -1, 2, 5, 8])
+    .withTimestamps((t) => t)
+    .windowInto(slidingWindows(10, 3, -1))
+    .asList();
+  const main = p
+    .create([-2, 4])
+    .withTimestamps((t) => t)
+    .windowInto(slidingWindows(4, 2));
+  assert.deepEqual(await main.mapWithSideInput(side, (t, values) => [t, values]).collect(), [
+    [-2, [-7, -4, -1, 2]],
+    [-2, [-10, -7, -4, -1]],
+    [4, [-1, 2, 5, 8]],
+    [4, [-4, -1, 2, 5]],
+  ]);
+});
+
+test('sliding side lookups reject unsafe bounds at either end of the matching windows', async () => {
+  const p = new Pipeline();
+  const side = p.create([]).windowInto(slidingWindows(1e15, 1e14)).asList();
+  for (const t of [-MAX_TIMESTAMP, MAX_TIMESTAMP]) {
+    const main = p
+      .create([t])
+      .withTimestamps((v) => v)
+      .windowInto(fixedWindows(1));
+    await assert.rejects(
+      main.mapWithSideInput(side, (_, s) => s).collect(),
+      /bounds exceed integer precision/,
+    );
+  }
 });
 
 test('non-Error callback failures survive a second failure from source cleanup', async () => {

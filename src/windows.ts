@@ -158,9 +158,14 @@ export function windowing(spec: WindowSpec, options: WindowOptions = {}): Window
   });
 }
 
-export function interval(start: number, end: number): Window {
-  if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end))
+function checkBounds(start: number, end: number) {
+  if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end)) {
     throw new RangeError('Window bounds exceed integer precision');
+  }
+}
+
+export function interval(start: number, end: number): Window {
+  checkBounds(start, end);
   return Object.freeze({ start, end });
 }
 
@@ -168,12 +173,35 @@ export function assignWindows(spec: WindowSpec, timestamp: number): readonly Win
   return assignNormalized(normalizeSpec(spec), timestamp);
 }
 
+function elapsedInPeriod(timestamp: number, period: number, offset: number): number {
+  return modulo(modulo(timestamp, period) - offset, period);
+}
+
+/** Project a timestamp into the earliest matching window without enumerating overlaps. */
+export function earliestWindowStart(spec: WindowSpec, timestamp: number): number | undefined {
+  if (spec.kind !== 'sliding') {
+    return assignNormalized(spec, timestamp)[0]!.start;
+  }
+  checkTimestamp(timestamp);
+  const { size, period, offset } = spec;
+  const elapsed = elapsedInPeriod(timestamp, period, offset);
+  if (elapsed >= size) {
+    return undefined;
+  }
+  const lastStart = timestamp - elapsed;
+  // Ends are exclusive, so a covering window can be at most size - 1 ms old.
+  const periodsBack = Math.floor((size - 1 - elapsed) / period);
+  const firstStart = lastStart - periodsBack * period;
+  checkBounds(firstStart, lastStart + size);
+  return firstStart;
+}
+
 export function assignNormalized(spec: WindowSpec, timestamp: number): readonly Window[] {
   checkTimestamp(timestamp);
   if (spec.kind === 'global') return [GLOBAL_WINDOW];
   if (spec.kind === 'session') return [interval(timestamp, timestamp + spec.gap)];
   const period = spec.kind === 'sliding' ? spec.period : spec.size;
-  const lastStart = timestamp - modulo(modulo(timestamp, period) - spec.offset, period);
+  const lastStart = timestamp - elapsedInPeriod(timestamp, period, spec.offset);
   const windows: Window[] = [];
   for (let i = 0; i < Math.ceil(spec.size / period); i++) {
     const start = lastStart - i * period;
