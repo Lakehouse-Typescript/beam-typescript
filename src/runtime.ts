@@ -99,13 +99,10 @@ export interface PlanStep {
 }
 
 export function ancestors(roots: readonly Step[]): Step[] {
-  const visited = new Set<Step>();
-  const stack = [...roots];
-  while (stack.length) {
-    const step = stack.pop()!;
-    if (visited.has(step)) continue;
-    visited.add(step);
-    stack.push(...step.inputs);
+  // Set iteration includes newly added steps, even when many edges share a source.
+  const visited = new Set(roots);
+  for (const step of visited) {
+    for (const input of step.inputs) visited.add(input);
   }
   return [...visited].sort((a, b) => a.id - b.id);
 }

@@ -606,3 +606,12 @@ test('tuple keys retain escaped text, sparse slots and independent byte offsets'
   outer.push({ next: [outer] });
   assert.throws(() => structuralKey(outer), /Cyclic grouping key/);
 });
+
+test('wide flatten plans retain every input edge but list the shared source once', () => {
+  const p = new Pipeline();
+  const source = p.create([1]);
+  const plan = p.flatten(Array(200_000).fill(source)).explain();
+  assert.equal(plan.length, 2);
+  assert.equal(plan[1].inputs.length, 200_000);
+  assert.ok(plan[1].inputs.every((id) => id === plan[0].id));
+});
