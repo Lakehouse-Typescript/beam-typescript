@@ -60,6 +60,7 @@ export interface LiveOptions<T> {
   /** How often to advance real processing time, including while the source is idle. */
   readonly tickInterval?: number;
 }
+type ElementOf<C> = C extends PCollection<infer T> ? T : never;
 export type Collected<C> = { [P in keyof C]: C[P] extends PCollection<infer T> ? T[] : never };
 export interface RunResult<C> {
   readonly values: Collected<C>;
@@ -175,6 +176,8 @@ export class Pipeline {
     return PCollection.build<O>(this, step);
   }
 
+  flatten<T>(inputs: readonly PCollection<T>[]): PCollection<T>;
+  flatten<C extends readonly PCollection<unknown>[]>(inputs: C): PCollection<ElementOf<C[number]>>;
   flatten<T>(inputs: readonly PCollection<T>[]): PCollection<T> {
     if (!inputs.length) return this.create<T>([]);
     const steps = inputs.map((input) => this.owned(input));
@@ -301,7 +304,10 @@ export class PCollection<T> implements AsyncIterable<T> {
     );
   }
 
-  flatten(...others: PCollection<T>[]): PCollection<T> {
+  flatten<C extends readonly PCollection<unknown>[]>(
+    ...others: C
+  ): PCollection<T | ElementOf<C[number]>>;
+  flatten(...others: PCollection<unknown>[]): PCollection<unknown> {
     return this.pipeline.flatten([this, ...others]);
   }
 

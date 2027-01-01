@@ -73,6 +73,9 @@ test('create snapshots the sequence, composites preserve types and flatten keeps
   input.push(3);
   assert.deepEqual(await pc.apply((xs) => xs.flatten(xs).map((v) => v + 1)).collect(), [2, 2, 3, 3]);
   assert.deepEqual(await p.flatten([]).collect(), []);
+  const label = p.create(['ready']);
+  assert.deepEqual(await pc.flatten(label).collect(), [1, 'ready', 2]);
+  assert.deepEqual(await p.flatten([pc, label]).collect(), [1, 'ready', 2]);
   assert.deepEqual(await p.apply((root) => root.create([5])).collect(), [5]);
 });
 

@@ -49,6 +49,13 @@ const values = pairs
 const asLength: Transform<string, PCollection<number>> = (input) => input.map((s) => s.length);
 expectType<PCollection<number>>(values.apply(asLength));
 expectType<PCollection<number>>(p.create([null, 1]).filter((v) => v !== null));
+const numeric = p.create([1]);
+const text = p.create(['one']);
+expectType<PCollection<string | number>>(p.flatten([numeric, text]));
+expectType<PCollection<string | number>>(text.flatten(numeric));
+expectType<PCollection<string | number | boolean>>(text.flatten(numeric, p.create([false])));
+// @ts-expect-error Both branches contribute elements.
+expectType<PCollection<number>>(p.flatten([numeric, text]));
 const source = new TestStream<KV<string, number>>().add(kv('a', 3), 0).advanceWatermarkTo(10);
 const stream = p.stream(source).windowInto(fixedWindows(10), { early: afterCount(2) });
 expectType<WindowedValue<KV<string, number>>[]>(await stream.combinePerKey(sum()).collectWindowed());

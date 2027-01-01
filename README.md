@@ -5,7 +5,7 @@ implementation of the
 [Apache Beam programming model](https://beam.apache.org/documentation/programming-guide/) runs batch and
 streaming pipelines locally on arrays, files and live events.
 
-Node.js 22.15+ · [Quick start](#quick-start) · [Next step](#resume-a-file-pipeline) ·
+Node.js 22.15+ · [Quick start](#quick-start) · [Install from source](#install-from-source) · [Next step](#resume-a-file-pipeline) ·
 [Features](https://github.com/Lakehouse-Typescript/beam-typescript/blob/main/FEATURES.md) ·
 [Guide](https://github.com/Lakehouse-Typescript/beam-typescript/blob/main/GUIDE.md) ·
 [Ecosystem](https://github.com/Lakehouse-Typescript/lakehouse-ecosystem-docs) · [Apache 2.0](LICENSE) ·
@@ -81,6 +81,18 @@ final order ID and decimal amount to see which values cross the checkpoint uncha
 
 [Pipeline guide](GUIDE.md) · [Execution and time](docs/semantics.md) ·
 [Arrow, Parquet and Iceberg](GUIDE.md#data-sources-and-sinks) · [Examples](examples)
+
+## Install from source
+
+From the repository root, install this checkout in a temporary project. The last command imports `Pipeline` from the archive and prints its name.
+
+```sh
+npm install
+app=$(mktemp -d)
+npm pack --silent --pack-destination "$app"
+npm --prefix "$app" install "$app"/*.tgz
+(cd "$app" && node --input-type=module -e "import { Pipeline } from 'beam-typescript'; console.log(Pipeline.name)")
+```
 
 [worked-example]:
   https://github.com/Lakehouse-Typescript/lakehouse-ecosystem-docs/blob/main/docs/guides/order-changes.md
