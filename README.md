@@ -5,7 +5,7 @@ implementation of the
 [Apache Beam programming model](https://beam.apache.org/documentation/programming-guide/) runs batch and
 streaming pipelines locally on arrays, files and live events.
 
-Node.js 22.15+ · [Quick start](#quick-start) · [Install from source](#install-from-source) · [Next step](#resume-a-file-pipeline) ·
+Node.js 22.15+ · [Quick start](#quick-start) · [Install from source](#install-from-source) · [Resume a file pipeline](#resume-a-file-pipeline) ·
 [Features](https://github.com/Lakehouse-Typescript/beam-typescript/blob/main/FEATURES.md) ·
 [Guide](https://github.com/Lakehouse-Typescript/beam-typescript/blob/main/GUIDE.md) ·
 [Ecosystem](https://github.com/Lakehouse-Typescript/lakehouse-ecosystem-docs) · [Apache 2.0](LICENSE) ·
@@ -84,7 +84,7 @@ final order ID and decimal amount to see which values cross the checkpoint uncha
 
 ## Install from source
 
-From the repository root, install this checkout in a temporary project. The last command imports `Pipeline` from the archive and prints its name.
+Run these commands from the repository root to test the package in a temporary project. The final command prints `Pipeline`, confirming that the installed package exports it.
 
 ```sh
 npm install

@@ -1,6 +1,8 @@
 # Beam pipelines, windows and file adapters
 
-[Quick start](README.md) · [Event time](#event-time-windows) ·
+[Project overview](README.md) · [Quick start](README.md#quick-start) · [Features](FEATURES.md)
+
+[Event time](#event-time-windows) ·
 [Sources and sinks](#data-sources-and-sinks) · [Development](#development)
 
 ## Run several outputs together

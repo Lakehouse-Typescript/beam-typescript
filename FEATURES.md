@@ -1,5 +1,7 @@
 # Feature guide
 
+[Project overview](README.md) · [Quick start](README.md#quick-start) · [Guide](GUIDE.md)
+
 The package implements a local, in-process subset of the
 [Beam programming model](https://beam.apache.org/documentation/programming-guide/). TypeScript functions
 run directly in Node.js. The runner shares common steps across outputs and scopes state to an execution.

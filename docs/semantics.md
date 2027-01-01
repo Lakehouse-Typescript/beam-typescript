@@ -1,5 +1,9 @@
 # Execution and time
 
+[Project overview](../README.md) · [Quick start](../README.md#quick-start) · [Features](../FEATURES.md) · [Guide](../GUIDE.md)
+
+[Running a graph](#running-a-graph) · [Time and windows](#time-and-windows) · [Panes](#panes) · [Keys, lookups and state](#keys-lookups-and-state) · [Publishing data](#publishing-data)
+
 ## Running a graph
 
 A `Pipeline` owns its collections. Transform methods return new collections and leave their inputs

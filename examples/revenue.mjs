@@ -1,3 +1,5 @@
+// Run `npm run demo` from the repository root.
+
 import { Pipeline, TestStream, kv, afterCount, fixedWindows, sum } from 'beam-typescript';
 
 const sales = new TestStream()

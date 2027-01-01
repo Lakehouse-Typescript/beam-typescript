@@ -1,6 +1,8 @@
 # Local verification
 
-Use `npm ci` and `npm run check` to check a checkout. The package check installs the tarball in a
+[Project overview](../README.md) · [Quick start](../README.md#quick-start) · [Features](../FEATURES.md) · [Guide](../GUIDE.md)
+
+Run `npm ci` to install dependencies, then `npm run check` to verify the checkout. The package check installs the tarball in a
 temporary application, compiles strict consumer fixtures against its declarations, runs the quick start,
 and exercises each example. The application first loads the core with just the standard library. A second
 pass includes the Arrow, Parquet and Iceberg peers.
