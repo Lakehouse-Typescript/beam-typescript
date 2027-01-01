@@ -135,3 +135,23 @@ test('outer bytes respect view offsets and compact pane flags decode default ind
     isLast: true,
   });
 });
+
+test('numeric iterables preserve scalar encodings at every varint width', () => {
+  const edges = Array.from({ length: 9 }, (_, i) => 1n << BigInt(7 * i));
+  const ints = [...edges.flatMap((x) => [x - 1n, x, x + 1n, -x]), -(1n << 63n), (1n << 63n) - 1n];
+  for (const [item, values] of [
+    [varIntCoder, [...ints, ...Array(4096).fill(7n), ...ints]],
+    [doubleCoder, [-0, 0, Number.MIN_VALUE, Math.PI, NaN, Infinity, -Infinity]],
+    [boolCoder, [true, false, false, true]],
+  ]) {
+    const coder = iterableCoder(item);
+    const header = Buffer.alloc(4);
+    header.writeInt32BE(values.length);
+    const bytes = Buffer.concat([header, ...values.map((v) => item.encode(v))]);
+    assert.deepEqual(coder.encode(values), bytes);
+    assert.deepEqual(coder.decode(bytes), values);
+    assert.throws(() => coder.decode(bytes.subarray(0, -1)), /truncated/);
+    assert.throws(() => coder.encode([...values, 'bad']), /Expected/);
+    assert.equal(roundTrip(coder, []), '00000000');
+  }
+});

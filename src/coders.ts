@@ -9,27 +9,38 @@ class Reader {
   get remaining() {
     return this.data.length - this.pos;
   }
-  take(size: number): Buffer {
+  advance(size: number): number {
     if (!Number.isSafeInteger(size) || size < 0 || size > this.remaining)
       throw new RangeError('Invalid length or truncated encoded value');
     this.pos += size;
-    return this.data.subarray(this.pos - size, this.pos);
+    return this.pos - size;
+  }
+  take(size: number): Buffer {
+    const start = this.advance(size);
+    return this.data.subarray(start, this.pos);
   }
   byte() {
-    return this.take(1)[0]!;
+    return this.data[this.advance(1)]!;
   }
   int(): bigint {
-    let byte = this.byte();
-    let bits = BigInt(byte & 127);
-    for (let shift = 7n; byte >= 128; shift += 7n) {
-      byte = this.byte();
-      if (shift === 63n && byte > 1) throw new RangeError('Varint exceeds 64 bits');
-      bits |= BigInt(byte & 127) << shift;
+    // Four groups fit in a positive JS bitwise integer. The remaining 36 bits
+    // are exact in a Number, so even a ten-byte value needs just one bigint join.
+    let low = 0;
+    for (let shift = 0; shift < 28; shift += 7) {
+      const byte = this.byte();
+      low |= (byte & 127) << shift;
+      if (byte < 128) return BigInt(low);
     }
-    return BigInt.asIntN(64, bits);
+    let high = 0;
+    for (let scale = 1; ; scale *= 128) {
+      const byte = this.byte();
+      if (scale === 2 ** 35 && byte > 1) throw new RangeError('Varint exceeds 64 bits');
+      high += (byte & 127) * scale;
+      if (byte < 128) return BigInt.asIntN(64, (BigInt(high) << 28n) | BigInt(low));
+    }
   }
   time() {
-    return this.take(8).readBigUInt64BE() - SHIFT;
+    return this.data.readBigUInt64BE(this.advance(8)) - SHIFT;
   }
 }
 
@@ -63,17 +74,28 @@ function coder<T>(
 }
 
 const SHIFT = 1n << 63n;
-function int(value: bigint): Buffer {
+function writeInt(bytes: Buffer, offset: number, value: bigint): number {
   if (typeof value !== 'bigint' || value < -SHIFT || value >= SHIFT)
     throw new RangeError('Expected a signed 64-bit bigint');
-  let bits = BigInt.asUintN(64, value);
-  const parts: number[] = [];
-  while (bits >= 128n) {
-    parts.push(128 | Number(bits & 127n));
-    bits >>= 7n;
+  const bits = BigInt.asUintN(64, value);
+  let rest = Number(bits & 0x0fffffffn);
+  if (bits >= 1n << 28n) {
+    for (let i = 0; i < 4; i++) {
+      bytes[offset++] = 128 | (rest & 127);
+      rest >>>= 7;
+    }
+    rest = Number(bits >> 28n);
   }
-  parts.push(Number(bits));
-  return Buffer.from(parts);
+  while (rest >= 128) {
+    bytes[offset++] = 128 | (rest & 127);
+    rest = Math.floor(rest / 128);
+  }
+  bytes[offset++] = rest;
+  return offset;
+}
+function int(value: bigint): Buffer {
+  const bytes = Buffer.alloc(10);
+  return bytes.subarray(0, writeInt(bytes, 0, value));
 }
 function time(value: bigint): Buffer {
   const bytes = Buffer.alloc(8);
@@ -105,7 +127,7 @@ export const doubleCoder = coder<number>(
     bytes.writeDoubleBE(value);
     return bytes;
   },
-  (r) => r.take(8).readDoubleBE(),
+  (r) => r.data.readDoubleBE(r.advance(8)),
 );
 
 export const bytesCoder = coder<Uint8Array>(
@@ -161,12 +183,48 @@ export function lengthPrefixCoder<T>(item: Coder<T>): Coder<T> {
 }
 
 const maxItems = 1_000_000;
+function numericIterable(item: Coder<unknown>, values: readonly unknown[]): Buffer {
+  const size = values.length;
+  let bytes = Buffer.alloc(4 + size * (item === doubleCoder ? 8 : 1));
+  bytes.writeInt32BE(size);
+  let offset = 4;
+  for (let i = 0; i < size; i++) {
+    const value = values[i];
+    if (item === doubleCoder) {
+      if (typeof value !== 'number') throw new TypeError('Expected a number');
+      offset = bytes.writeDoubleBE(value, offset);
+    } else if (item === boolCoder) {
+      if (typeof value !== 'boolean') throw new TypeError('Expected a boolean');
+      bytes[offset++] = Number(value);
+    } else {
+      if (typeof value === 'bigint' && value >= 0n && value < 128n) {
+        bytes[offset++] = Number(value);
+        continue;
+      }
+      // Reserve space for the next varint and at least one byte per remaining item.
+      const needed = offset + 10 + size - i - 1;
+      if (needed > bytes.length) {
+        const next = Buffer.alloc(Math.min(4 + size * 10, Math.max(needed, bytes.length * 2)));
+        bytes.copy(next, 0, 0, offset);
+        bytes = next;
+      }
+      offset = writeInt(bytes, offset, value as bigint);
+    }
+  }
+  return bytes.subarray(0, offset);
+}
+
 export function iterableCoder<T>(item: Coder<T>): Coder<readonly T[]> {
   return coder<readonly T[]>(
     'iterable',
     (values) => {
       if (!Array.isArray(values) || values.length > maxItems)
         throw new RangeError('Expected an array of at most 1000000 items');
+      if (
+        (item === varIntCoder || item === boolCoder || item === doubleCoder) &&
+        values[Symbol.iterator] === Array.prototype[Symbol.iterator]
+      )
+        return numericIterable(item, values);
       const prefix = Buffer.alloc(4);
       prefix.writeInt32BE(values.length);
       const chunks: Uint8Array[] = [prefix];
