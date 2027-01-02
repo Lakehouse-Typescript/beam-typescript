@@ -1,4 +1,4 @@
-# Beam TypeScript
+# Beam TypeScript - Run batch and streaming pipelines locally
 
 Count words in a file or update a store’s sales total as purchases arrive. This independent TypeScript
 implementation of the
