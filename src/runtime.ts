@@ -431,3 +431,7 @@ export async function execute(
   if (failure) throw failure.error;
   return { steps };
 }
+
+export function isPipelineError(error: unknown): error is PipelineError {
+  return error instanceof PipelineError;
+}

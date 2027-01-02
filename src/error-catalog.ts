@@ -1,1 +1,1 @@
-export { PipelineError } from './runtime.js';
+export { PipelineError, isPipelineError } from './runtime.js';

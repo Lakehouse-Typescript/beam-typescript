@@ -64,6 +64,7 @@ export {
   type RunMetrics,
   type RunOptions,
   type StepMetrics,
+  isPipelineError,
 } from './runtime.js';
 export type { DoFn, KeyedView, ProcessContext, ProcessFn, SideInput } from './operators.js';
 export type { KeyedContext, StatefulFn, TimeDomain, Timer } from './state.js';
